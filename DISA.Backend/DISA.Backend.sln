@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.37710.0 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DISA.Backend", "DISA.Backend.csproj", "{411D5094-3699-45E1-9919-9FB756228F7A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{411D5094-3699-45E1-9919-9FB756228F7A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{411D5094-3699-45E1-9919-9FB756228F7A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{411D5094-3699-45E1-9919-9FB756228F7A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{411D5094-3699-45E1-9919-9FB756228F7A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {34C8AA27-DB7D-4167-BFB4-57EC42B964E7}
+	EndGlobalSection
+EndGlobal

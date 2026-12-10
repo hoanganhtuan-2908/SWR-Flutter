@@ -1,0 +1,232 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "D:\\SWR\\DISA.Backend\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\services\\locationservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:services\\locationservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\controllers\\locationscontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:controllers\\locationscontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\hubs\\grouptriphub.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:hubs\\grouptriphub.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\services\\distanceservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:services\\distanceservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\repositories\\locationrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:repositories\\locationrepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\dtos\\groupalertresponsedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:dtos\\groupalertresponsedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\dtos\\memberlocationresponsedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:dtos\\memberlocationresponsedto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\dtos\\updatelocationdto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:dtos\\updatelocationdto.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\controllers\\grouptripscontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:controllers\\grouptripscontroller.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\services\\grouptripservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:services\\grouptripservice.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|d:\\swr\\disa.backend\\repositories\\grouptriprepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{411D5094-3699-45E1-9919-9FB756228F7A}|DISA.Backend.csproj|solutionrelative:repositories\\grouptriprepository.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 4,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{34e76e81-ee4a-11d0-ae2e-00a0c90fffc3}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{56df62a4-05a3-4e5b-aa1a-99371ccfb997}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "LocationsController.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Controllers\\LocationsController.cs",
+              "RelativeDocumentMoniker": "Controllers\\LocationsController.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Controllers\\LocationsController.cs",
+              "RelativeToolTip": "Controllers\\LocationsController.cs",
+              "ViewState": "AgIAAJgAAAAAAAAAAAAswLcAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:22:33.333Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "GroupTripHub.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Hubs\\GroupTripHub.cs",
+              "RelativeDocumentMoniker": "Hubs\\GroupTripHub.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Hubs\\GroupTripHub.cs",
+              "RelativeToolTip": "Hubs\\GroupTripHub.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABIAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:22:15.377Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "LocationService.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Services\\LocationService.cs",
+              "RelativeDocumentMoniker": "Services\\LocationService.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Services\\LocationService.cs",
+              "RelativeToolTip": "Services\\LocationService.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABEAAAAFAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:21:39.416Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "DistanceService.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Services\\DistanceService.cs",
+              "RelativeDocumentMoniker": "Services\\DistanceService.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Services\\DistanceService.cs",
+              "RelativeToolTip": "Services\\DistanceService.cs",
+              "ViewState": "AgIAAAcAAAAAAAAAAAAYwCcAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:21:21.412Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "LocationRepository.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Repositories\\LocationRepository.cs",
+              "RelativeDocumentMoniker": "Repositories\\LocationRepository.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Repositories\\LocationRepository.cs",
+              "RelativeToolTip": "Repositories\\LocationRepository.cs",
+              "ViewState": "AgIAAEEAAAAAAAAAAAAYwGEAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:21:12.29Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 6,
+              "Title": "GroupAlertResponseDto.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\DTOs\\GroupAlertResponseDto.cs",
+              "RelativeDocumentMoniker": "DTOs\\GroupAlertResponseDto.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\DTOs\\GroupAlertResponseDto.cs",
+              "RelativeToolTip": "DTOs\\GroupAlertResponseDto.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABcAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:20:21.936Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 7,
+              "Title": "MemberLocationResponseDto.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\DTOs\\MemberLocationResponseDto.cs",
+              "RelativeDocumentMoniker": "DTOs\\MemberLocationResponseDto.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\DTOs\\MemberLocationResponseDto.cs",
+              "RelativeToolTip": "DTOs\\MemberLocationResponseDto.cs",
+              "ViewState": "AgIAAAcAAAAAAAAAAAAQwCEAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:20:10.232Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 8,
+              "Title": "UpdateLocationDto.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\DTOs\\UpdateLocationDto.cs",
+              "RelativeDocumentMoniker": "DTOs\\UpdateLocationDto.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\DTOs\\UpdateLocationDto.cs",
+              "RelativeToolTip": "DTOs\\UpdateLocationDto.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAABcAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:19:59.664Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 9,
+              "Title": "GroupTripsController.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Controllers\\GroupTripsController.cs",
+              "RelativeDocumentMoniker": "Controllers\\GroupTripsController.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Controllers\\GroupTripsController.cs",
+              "RelativeToolTip": "Controllers\\GroupTripsController.cs",
+              "ViewState": "AgIAAJoAAAAAAAAAAAAqwLYAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:07:06.393Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 10,
+              "Title": "GroupTripService.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Services\\GroupTripService.cs",
+              "RelativeDocumentMoniker": "Services\\GroupTripService.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Services\\GroupTripService.cs",
+              "RelativeToolTip": "Services\\GroupTripService.cs",
+              "ViewState": "AgIAAKwBAAAAAAAAAAAqwMgBAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:06:56.208Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 11,
+              "Title": "GroupTripRepository.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Repositories\\GroupTripRepository.cs",
+              "RelativeDocumentMoniker": "Repositories\\GroupTripRepository.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Repositories\\GroupTripRepository.cs",
+              "RelativeToolTip": "Repositories\\GroupTripRepository.cs",
+              "ViewState": "AgIAAFwAAAAAAAAAAAA8wHgAAAABAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T09:06:49.106Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "Program.cs",
+              "DocumentMoniker": "D:\\SWR\\DISA.Backend\\Program.cs",
+              "RelativeDocumentMoniker": "Program.cs",
+              "ToolTip": "D:\\SWR\\DISA.Backend\\Program.cs",
+              "RelativeToolTip": "Program.cs",
+              "ViewState": "AgIAAKMAAAAAAAAAAAAswMIAAAAKAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-10T08:09:56.211Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

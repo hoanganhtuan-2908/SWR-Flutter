@@ -1,0 +1,85 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>78a970d3-4294-4b3a-9b3b-555273f96c0d</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="obj\Debug\net8.0\.NETCoreApp,Version=v8.0.AssemblyAttributes.cs" />
+    <Compile Include="obj\Debug\net8.0\DISA.Backend.AssemblyInfo.cs" />
+    <Compile Include="obj\Debug\net8.0\DISA.Backend.GlobalUsings.g.cs" />
+    <Compile Include="obj\Debug\net8.0\DISA.Backend.MvcApplicationPartsAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="bin\Debug\net8.0\appsettings.Development.json" />
+    <Content Include="bin\Debug\net8.0\appsettings.json" />
+    <Content Include="bin\Debug\net8.0\DISA.Backend.deps.json" />
+    <Content Include="bin\Debug\net8.0\DISA.Backend.runtimeconfig.json" />
+    <Content Include="bin\Debug\net8.0\DISA.Backend.staticwebassets.endpoints.json" />
+    <Content Include="obj\Debug\net8.0\DISA.Backend.csproj.FileListAbsolute.txt" />
+    <Content Include="obj\Debug\net8.0\DISA.Backend.sourcelink.json" />
+    <Content Include="obj\Debug\net8.0\rjsmcshtml.dswa.cache.json" />
+    <Content Include="obj\Debug\net8.0\rjsmrazor.dswa.cache.json" />
+    <Content Include="obj\Debug\net8.0\rpswa.dswa.cache.json" />
+    <Content Include="obj\Debug\net8.0\staticwebassets.build.endpoints.json" />
+    <Content Include="obj\Debug\net8.0\staticwebassets.build.json" />
+    <Content Include="obj\Debug\net8.0\staticwebassets.removed.txt" />
+    <Content Include="obj\DISA.Backend.csproj.nuget.dgspec.json" />
+    <Content Include="obj\project.assets.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="bin\Debug\net8.0\DISA.Backend.dll" />
+    <None Include="bin\Debug\net8.0\DISA.Backend.exe" />
+    <None Include="bin\Debug\net8.0\DISA.Backend.pdb" />
+    <None Include="bin\Debug\net8.0\Microsoft.OpenApi.dll" />
+    <None Include="bin\Debug\net8.0\Swashbuckle.AspNetCore.Swagger.dll" />
+    <None Include="bin\Debug\net8.0\Swashbuckle.AspNetCore.SwaggerGen.dll" />
+    <None Include="bin\Debug\net8.0\Swashbuckle.AspNetCore.SwaggerUI.dll" />
+    <None Include="DISA.Backend.sln" />
+    <None Include="obj\Debug\net8.0\apphost.exe" />
+    <None Include="obj\Debug\net8.0\DISA.Bac.B112F073.Up2Date" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.AssemblyInfoInputs.cache" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.assets.cache" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.csproj.AssemblyReference.cache" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.csproj.CoreCompileInputs.cache" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.dll" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.GeneratedMSBuildEditorConfig.editorconfig" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.genruntimeconfig.cache" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.MvcApplicationPartsAssemblyInfo.cache" />
+    <None Include="obj\Debug\net8.0\DISA.Backend.pdb" />
+    <None Include="obj\Debug\net8.0\refint\DISA.Backend.dll" />
+    <None Include="obj\Debug\net8.0\ref\DISA.Backend.dll" />
+    <None Include="obj\Debug\net8.0\staticwebassets.build.json.cache" />
+    <None Include="obj\Debug\net8.0\swae.build.ex.cache" />
+    <None Include="obj\DISA.Backend.csproj.nuget.g.props" />
+    <None Include="obj\DISA.Backend.csproj.nuget.g.targets" />
+    <None Include="obj\project.nuget.cache" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.11">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Helpers\" />
+    <Folder Include="Hubs\" />
+    <Folder Include="obj\Debug\net8.0\staticwebassets\" />
+  </ItemGroup>
+
+</Project>
