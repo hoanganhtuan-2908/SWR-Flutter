@@ -16,6 +16,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 
+var flutterOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+
+builder.Services.AddCors(options => options.AddPolicy("Flutter", policy =>
+    policy.WithOrigins(flutterOrigins)
+        .WithMethods("GET", "POST", "PUT", "DELETE")
+        .AllowAnyHeader()));
+
 // ==============================
 // DATABASE
 // ==============================
@@ -178,6 +186,8 @@ if (app.Environment.IsDevelopment())
 
     app.UseSwaggerUI();
 }
+
+app.UseCors("Flutter");
 
 app.UseAuthentication();
 

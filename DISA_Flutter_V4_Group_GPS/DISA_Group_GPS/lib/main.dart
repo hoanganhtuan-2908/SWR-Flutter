@@ -1,5 +1,12 @@
-import 'group_trip.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
+import 'disa_api.dart';
+import 'group_trip.dart';
+import 'itineraries.dart';
+import 'landscapes.dart';
+import 'vietnam_discovery.dart';
 
 void main() => runApp(const DisaApp());
 const green = Color(0xff087F70);
@@ -122,61 +129,16 @@ class _ArtPainter extends CustomPainter {
       old.color != color || old.role != role;
 }
 
-const landmarks = <({String name, String region, String url})>[
-  (
-    name: "Vịnh Hạ Long",
-    region: "Quảng Ninh",
-    url:
-        "https://upload.wikimedia.org/wikipedia/commons/9/96/Ha_Long_Bay%2C_Vietnam_%28Unsplash%29.jpg",
-  ),
-  (
-    name: "Phố cổ Hội An",
-    region: "Đà Nẵng",
-    url:
-        "https://upload.wikimedia.org/wikipedia/commons/7/7c/HoiAnOldQuarter.jpg",
-  ),
-  (
-    name: "Cầu Vàng",
-    region: "Đà Nẵng",
-    url:
-        "https://upload.wikimedia.org/wikipedia/commons/3/34/Da_Nang_Golden_Bridge%2C_Sun_World_Ba_Na_Hills.jpg",
-  ),
-  (
-    name: "Tràng An",
-    region: "Ninh Bình",
-    url:
-        "https://upload.wikimedia.org/wikipedia/commons/9/91/Trang_An_Landscape_Complex_in_Ninh_Binh.jpg",
-  ),
-  (
-    name: "Ruộng bậc thang Sa Pa",
-    region: "Lào Cai",
-    url:
-        "https://upload.wikimedia.org/wikipedia/commons/f/ff/Rice_terraces_in_Sapa%2C_Vietnam.jpg",
-  ),
-];
-
-class LandmarkPhoto extends StatelessWidget {
-  final String url;
-  const LandmarkPhoto(this.url, {super.key});
-  @override
-  Widget build(BuildContext context) => Image.network(
-    url,
-    fit: BoxFit.cover,
-    width: double.infinity,
-    height: double.infinity,
-    errorBuilder: (context, error, stack) => const TravelArt(),
-    loadingBuilder: (context, child, progress) =>
-        progress == null ? child : const TravelArt(),
-  );
-}
-
 class LandmarkBanner extends StatelessWidget {
-  const LandmarkBanner({super.key});
+  const LandmarkBanner({super.key, this.fallback = const TravelArt()});
+
+  final Widget fallback;
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: [
-      LandmarkPhoto(landmarks.first.url),
+      LandscapeSlideshow(fallback: fallback),
       const DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -190,51 +152,9 @@ class LandmarkBanner extends StatelessWidget {
   );
 }
 
-class LandmarkCard extends StatelessWidget {
-  final String name, region, url;
-  final VoidCallback onTap;
-  const LandmarkCard({
-    super.key,
-    required this.name,
-    required this.region,
-    required this.url,
-    required this.onTap,
-  });
-  @override
-  Widget build(BuildContext context) => Card(
-    clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(height: 150, child: LandmarkPhoto(url)),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: ink,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(region, style: const TextStyle(color: Colors.blueGrey)),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class HeroPanel extends StatelessWidget {
   final String role, title, subtitle, detail;
+
   const HeroPanel({
     super.key,
     required this.role,
@@ -248,9 +168,9 @@ class HeroPanel extends StatelessWidget {
     child: Stack(
       children: [
         Positioned.fill(
-          child: role == 'Traveler'
-              ? const LandmarkBanner()
-              : TravelArt(color: roleColor(role), role: role),
+          child: LandmarkBanner(
+            fallback: TravelArt(color: roleColor(role), role: role),
+          ),
         ),
         Padding(
           padding: const EdgeInsets.all(22),
@@ -352,8 +272,6 @@ const accounts = {
 final store = DemoStore();
 
 class DemoStore extends ChangeNotifier {
-  final trips = <Map<String, String>>[];
-  final groups = <String>[];
   final places = <String>[
     'Bảo tàng Chứng tích Chiến tranh',
     'Bưu điện Thành phố',
@@ -373,7 +291,6 @@ class DemoStore extends ChangeNotifier {
   final users = accounts.keys
       .map((e) => {'name': e, 'status': 'Hoạt động', 'role': accounts[e]!})
       .toList();
-  final profiles = <String, String>{};
   int points = 500;
   bool maintenance = false;
   void change(VoidCallback f) {
@@ -382,10 +299,55 @@ class DemoStore extends ChangeNotifier {
   }
 }
 
-class DisaApp extends StatelessWidget {
-  const DisaApp({super.key});
+class DisaApp extends StatefulWidget {
+  const DisaApp({super.key, this.api});
+
+  final DisaApi? api;
+
+  @override
+  State<DisaApp> createState() => _DisaAppState();
+}
+
+class _DisaAppState extends State<DisaApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  late final DisaApi _api = widget.api ?? DisaApi();
+
+  @override
+  void initState() {
+    super.initState();
+    _api.onSessionExpired = () => _logout(expired: true);
+  }
+
+  @override
+  void dispose() {
+    _api.onSessionExpired = null;
+    if (widget.api == null) _api.close();
+    super.dispose();
+  }
+
+  void _logout({bool expired = false}) {
+    _api.signOut();
+    _navigator.currentState?.pushAndRemoveUntil<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            Login(api: _api, onSignedIn: _signedIn, expired: expired),
+      ),
+      (_) => false,
+    );
+  }
+
+  void _signedIn(Session session) {
+    _navigator.currentState?.pushReplacement<void, void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            Dashboard(api: _api, session: session, onLogout: _logout),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _navigator,
     debugShowCheckedModeBanner: false,
     title: 'DISA Smart Travel',
     theme: ThemeData(
@@ -429,41 +391,81 @@ class DisaApp extends StatelessWidget {
         ),
       ),
     ),
-    home: const Login(),
+    home: Login(api: _api, onSignedIn: _signedIn),
   );
 }
 
 class Login extends StatefulWidget {
-  const Login({super.key});
+  const Login({
+    super.key,
+    required this.api,
+    required this.onSignedIn,
+    this.expired = false,
+  });
+
+  final DisaApi api;
+  final ValueChanged<Session> onSignedIn;
+  final bool expired;
+
   @override
   State<Login> createState() => _LoginState();
 }
 
 class _LoginState extends State<Login> {
   final email = TextEditingController(), pass = TextEditingController();
-  bool hide = true;
-  String error = '';
+  final fullName = TextEditingController(), confirm = TextEditingController();
+  final phone = TextEditingController();
+  bool hide = true, registering = false, busy = false;
+  late String error = widget.expired
+      ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+      : '';
   @override
   void dispose() {
     email.dispose();
     pass.dispose();
+    fullName.dispose();
+    confirm.dispose();
+    phone.dispose();
     super.dispose();
   }
 
-  void login() {
-    final e = email.text.trim().toLowerCase();
-    if (accounts.containsKey(e) &&
-        pass.text == '123456789' &&
-        store.users.any((u) => u['name'] == e && u['status'] == 'Hoạt động')) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => Dashboard(email: e)),
-      );
-    } else {
+  Future<void> login() async {
+    if (busy) return;
+    final address = email.text.trim();
+    if (address.isEmpty || pass.text.isEmpty) {
+      setState(() => error = 'Vui lòng nhập email và mật khẩu.');
+      return;
+    }
+    if (registering &&
+        (fullName.text.trim().length < 2 ||
+            pass.text.length < 8 ||
+            confirm.text != pass.text)) {
       setState(
         () => error =
-            'Tài khoản hoặc mật khẩu không hợp lệ, hoặc tài khoản đã bị khóa.',
+            'Nhập họ tên, mật khẩu từ 8 ký tự và xác nhận đúng mật khẩu.',
       );
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final session = registering
+          ? await widget.api.register({
+              'fullName': fullName.text.trim(),
+              'email': address,
+              'password': pass.text,
+              'confirmPassword': confirm.text,
+              if (phone.text.trim().isNotEmpty)
+                'phoneNumber': phone.text.trim(),
+            })
+          : await widget.api.login(address, pass.text);
+      if (mounted) widget.onSignedIn(session);
+    } on Exception catch (problem) {
+      if (mounted) setState(() => error = '$problem');
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -480,45 +482,56 @@ class _LoginState extends State<Login> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(28),
-                  child: SizedBox(
-                    height: 205,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 205),
                     child: Stack(
+                      fit: StackFit.passthrough,
                       children: [
                         const Positioned.fill(child: LandmarkBanner()),
                         Padding(
                           padding: const EdgeInsets.all(22),
                           child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.explore_rounded,
-                                size: 38,
-                                color: Colors.white,
+                              const Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.explore_rounded,
+                                    size: 38,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'DISA',
+                                    style: TextStyle(
+                                      fontSize: 42,
+                                      fontWeight: FontWeight.w900,
+                                      color: Colors.white,
+                                      letterSpacing: 2,
+                                    ),
+                                  ),
+                                  Text(
+                                    'SMART TRAVEL PLANNER',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      letterSpacing: 1.4,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                'DISA',
-                                style: TextStyle(
-                                  fontSize: 42,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                  letterSpacing: 2,
-                                ),
-                              ),
-                              const Text(
-                                'SMART TRAVEL PLANNER',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  letterSpacing: 1.4,
-                                  fontSize: 11,
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                'Khám phá theo cách của bạn',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: .95),
-                                  fontWeight: FontWeight.w600,
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                  'Khám phá theo cách của bạn',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: .95),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],
@@ -529,19 +542,28 @@ class _LoginState extends State<Login> {
                   ),
                 ),
                 const SizedBox(height: 28),
-                const Text(
-                  'Chào mừng trở lại',
-                  style: TextStyle(
+                Text(
+                  registering ? 'Tạo tài khoản' : 'Chào mừng trở lại',
+                  style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w800,
                     color: ink,
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text('Đăng nhập để tiếp tục hành trình.'),
                 const SizedBox(height: 22),
+                if (registering) ...[
+                  TextField(
+                    controller: fullName,
+                    enabled: !busy,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(labelText: 'Họ tên'),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: email,
+                  enabled: !busy,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     labelText: 'Email',
@@ -551,8 +573,9 @@ class _LoginState extends State<Login> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: pass,
+                  enabled: !busy,
                   obscureText: hide,
-                  onSubmitted: (_) => login(),
+                  onSubmitted: registering ? null : (_) => login(),
                   decoration: InputDecoration(
                     labelText: 'Mật khẩu',
                     prefixIcon: const Icon(Icons.lock_outline),
@@ -564,6 +587,26 @@ class _LoginState extends State<Login> {
                     ),
                   ),
                 ),
+                if (registering) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: confirm,
+                    enabled: !busy,
+                    obscureText: hide,
+                    decoration: const InputDecoration(
+                      labelText: 'Xác nhận mật khẩu',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: phone,
+                    enabled: !busy,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Số điện thoại (tùy chọn)',
+                    ),
+                  ),
+                ],
                 if (error.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
@@ -574,41 +617,26 @@ class _LoginState extends State<Login> {
                   ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: login,
+                  onPressed: busy ? null : login,
                   icon: const Icon(Icons.arrow_forward),
-                  label: const Text('Đăng nhập'),
+                  label: Text(
+                    busy
+                        ? 'Đang xử lý…'
+                        : registering
+                        ? 'Đăng ký tài khoản'
+                        : 'Đăng nhập',
+                  ),
                 ),
-                const SizedBox(height: 26),
-                const Text(
-                  'Tài khoản demo',
-                  style: TextStyle(fontWeight: FontWeight.bold, color: ink),
-                ),
-                const SizedBox(height: 6),
-                const Text('Chọn vai trò để điền nhanh thông tin.'),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: accounts.entries
-                      .map(
-                        (e) => ActionChip(
-                          avatar: Icon(
-                            Icons.person,
-                            color: roleColor(e.value),
-                            size: 17,
-                          ),
-                          backgroundColor: roleColor(
-                            e.value,
-                          ).withValues(alpha: .08),
-                          label: Text(e.value),
-                          onPressed: () {
-                            email.text = e.key;
-                            pass.text = '123456789';
-                            setState(() => error = '');
-                          },
-                        ),
-                      )
-                      .toList(),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => setState(() {
+                          registering = !registering;
+                          error = '';
+                        }),
+                  child: Text(
+                    registering ? 'Quay lại đăng nhập' : 'Tạo tài khoản mới',
+                  ),
                 ),
               ],
             ),
@@ -619,10 +647,42 @@ class _LoginState extends State<Login> {
   );
 }
 
-class Dashboard extends StatelessWidget {
-  final String email;
-  const Dashboard({super.key, required this.email});
-  String get role => accounts[email]!;
+class Dashboard extends StatefulWidget {
+  const Dashboard({
+    super.key,
+    required this.api,
+    required this.session,
+    required this.onLogout,
+  });
+
+  final DisaApi api;
+  final Session session;
+  final VoidCallback onLogout;
+
+  @override
+  State<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends State<Dashboard> {
+  String get email => widget.session.email;
+  String get role => widget.session.role;
+  int? _tripCount;
+
+  @override
+  void initState() {
+    super.initState();
+    if (role == 'Traveler') unawaited(_refreshTripCount());
+  }
+
+  Future<void> _refreshTripCount() async {
+    try {
+      final trips = await widget.api.getItineraries();
+      if (mounted) setState(() => _tripCount = trips.length);
+    } on Exception {
+      if (mounted) setState(() => _tripCount = null);
+    }
+  }
+
   List<(String, IconData, String)> get menu => switch (role) {
     'Traveler' => [
       ('Lập kế hoạch', Icons.map_outlined, 'plan'),
@@ -652,19 +712,36 @@ class Dashboard extends StatelessWidget {
       ('Kết quả phê duyệt', Icons.fact_check, 'results'),
     ],
   };
-  void open(BuildContext c, String key, String name) => Navigator.push(
-    c,
-    MaterialPageRoute(
-      builder: (_) => key == 'groups' ? GroupTripPage(
-        displayName: store.profiles[email] ?? 'Traveler',
-        trips: List<Map<String, String>>.from(store.trips),
-      ) : Feature(email: email, kind: key, title: name),
-    ),
-  );
+  Future<void> open(BuildContext c, String key, String name) async {
+    await Navigator.push<void>(
+      c,
+      MaterialPageRoute(
+        builder: (_) => switch (key) {
+          'groups' => GroupTripPage(api: widget.api, session: widget.session),
+          'plan' || 'trips' => ItinerariesPage(
+            api: widget.api,
+            session: widget.session,
+            history: key == 'trips',
+          ),
+          'profile' => _ProfilePage(api: widget.api),
+          _ => Feature(email: email, role: role, kind: key, title: name),
+        },
+      ),
+    );
+    if (mounted && (key == 'plan' || key == 'groups')) {
+      await _refreshTripCount();
+    }
+  }
+
   List<Metric> get metrics => switch (role) {
     'Traveler' => [
       Metric('Điểm thưởng', '${store.points}', Icons.stars, green),
-      Metric('Chuyến đi', '${store.trips.length}', Icons.luggage, accents[1]),
+      Metric(
+        'Chuyến đi',
+        _tripCount?.toString() ?? '—',
+        Icons.luggage,
+        accents[1],
+      ),
     ],
     'Admin' => [
       Metric('Tài khoản', '${store.users.length}', Icons.people, accents[1]),
@@ -704,6 +781,7 @@ class Dashboard extends StatelessWidget {
       ),
     ],
   };
+
   @override
   Widget build(BuildContext context) => Theme(
     data: Theme.of(
@@ -726,11 +804,7 @@ class Dashboard extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Đăng xuất',
-            onPressed: () => Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => const Login()),
-              (_) => false,
-            ),
+            onPressed: widget.onLogout,
             icon: const Icon(Icons.logout),
           ),
         ],
@@ -742,7 +816,7 @@ class Dashboard extends StatelessWidget {
           children: [
             HeroPanel(
               role: role,
-              title: 'Xin chào, ${store.profiles[email] ?? role}!',
+              title: 'Xin chào, ${widget.session.fullName}!',
               subtitle: email,
               detail: role == 'Traveler'
                   ? 'Khám phá hành trình mới'
@@ -845,35 +919,9 @@ class Dashboard extends StatelessWidget {
             ),
             if (role == 'Traveler') ...[
               const SizedBox(height: 24),
-              const Text(
-                'Khám phá Việt Nam',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: ink,
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 225,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: landmarks.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (c, i) {
-                    final p = landmarks[i];
-                    return SizedBox(
-                      width: 240,
-                      child: LandmarkCard(
-                        name: p.name,
-                        region: p.region,
-                        url: p.url,
-                        onTap: () =>
-                            open(context, 'places', 'Khám phá địa điểm'),
-                      ),
-                    );
-                  },
-                ),
+              VietnamDiscoveryStrip(
+                fallback: const TravelArt(),
+                onOpen: () => open(context, 'places', 'Khám phá Việt Nam'),
               ),
             ],
           ],
@@ -884,10 +932,11 @@ class Dashboard extends StatelessWidget {
 }
 
 class Feature extends StatefulWidget {
-  final String email, kind, title;
+  final String email, role, kind, title;
   const Feature({
     super.key,
     required this.email,
+    required this.role,
     required this.kind,
     required this.title,
   });
@@ -896,7 +945,7 @@ class Feature extends StatefulWidget {
 }
 
 class _FeatureState extends State<Feature> {
-  String get role => accounts[widget.email]!;
+  String get role => widget.role;
   String get kind => widget.kind;
   void msg(String s) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
@@ -970,110 +1019,10 @@ class _FeatureState extends State<Feature> {
     icon: const Icon(Icons.add),
     label: Text(title),
   );
-  Future<void> addTrip() async {
-    final result = await Navigator.push<Map<String, String>>(
-      context,
-      MaterialPageRoute(builder: (_) => const PlanPage()),
-    );
-    if (result != null) store.change(() => store.trips.add(result));
-  }
-
-  void openGroup({Map<String, String>? trip}) {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => GroupTripPage(
-      displayName: store.profiles[widget.email] ?? 'Traveler',
-      trips: List<Map<String, String>>.from(store.trips),
-      initialTrip: trip,
-    )));
-  }
-
   List<Widget> content() {
     switch (kind) {
-      case 'plan':
-      case 'trips':
-        return [
-          action('Tạo lịch trình mới', addTrip),
-          if (store.trips.isNotEmpty) OutlinedButton.icon(
-            onPressed: () => openGroup(trip: store.trips.last),
-            icon: const Icon(Icons.groups),
-            label: const Text('Tạo nhóm từ lịch trình gần nhất'),
-          ),
-          if (store.trips.isEmpty)
-            const Text('Chưa có chuyến đi. Hãy tạo lịch trình mới.'),
-          ...store.trips.map(
-            (t) => tile(
-              t['name']!,
-              t['detail']!,
-              onTap: () => showDialog(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: Text(t['name']!),
-                  content: Text(t['detail']!),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(c),
-                      child: const Text('Đóng'),
-                    ),
-                  ],
-                ),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.edit),
-                onPressed: () async {
-                  final s = await ask(
-                    'Chỉnh sửa lịch trình',
-                    'Nội dung',
-                    initial: t['detail']!,
-                  );
-                  if (s != null && s.isNotEmpty) {
-                    store.change(() => t['detail'] = s);
-                  }
-                },
-              ),
-            ),
-          ),
-        ];
-      case 'groups':
-        return [
-          FilledButton.icon(
-            icon: const Icon(Icons.location_on),
-            label: const Text('Mở nhóm du lịch & GPS'),
-            onPressed: () => openGroup(),
-          ),
-        ];
       case 'places':
         return [
-          if (role == 'Traveler')
-            ...landmarks.map(
-              (p) => LandmarkCard(
-                name: p.name,
-                region: p.region,
-                url: p.url,
-                onTap: () => showDialog(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                    title: Text(p.name),
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          height: 160,
-                          width: double.infinity,
-                          child: LandmarkPhoto(p.url),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(p.region),
-                      ],
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(c),
-                        child: const Text('Đóng'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           if (role == 'Partner')
             action('Thêm địa điểm', () async {
               final s = await ask('Địa điểm mới', 'Tên địa điểm');
@@ -1282,7 +1231,6 @@ class _FeatureState extends State<Feature> {
       case 'stats':
         return [
           tile('Tài khoản', '${store.users.length}'),
-          tile('Chuyến đi', '${store.trips.length}'),
           tile('Đối tác', '${store.partners.length}'),
           tile(
             'Voucher đã dùng',
@@ -1325,141 +1273,120 @@ class _FeatureState extends State<Feature> {
             ),
           ),
         ];
-      case 'profile':
-        return [
-          const Icon(Icons.account_circle, size: 90, color: green),
-          tile('Email', widget.email),
-          tile('Vai trò', role),
-          tile('Tên hiển thị', store.profiles[widget.email] ?? role),
-          action('Cập nhật hồ sơ', () async {
-            final s = await ask(
-              'Hồ sơ',
-              'Tên hiển thị',
-              initial: store.profiles[widget.email] ?? role,
-            );
-            if (s != null && s.isNotEmpty) {
-              store.change(() => store.profiles[widget.email] = s);
-            }
-          }),
-        ];
       default:
         return [];
     }
   }
 
+  List<Widget> _contentWithSpacing() => [
+    for (final item in content())
+      Padding(padding: const EdgeInsets.only(bottom: 12), child: item),
+  ];
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title)),
-    body: ListenableBuilder(
-      listenable: store,
-      builder: (c, _) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          HeroPanel(
-            role: role,
-            title: widget.title,
-            subtitle: roleLabel(role),
-            detail: 'DISA • Smart Travel Planner',
-          ),
-          const SizedBox(height: 18),
-          ...content().map(
-            (w) =>
-                Padding(padding: const EdgeInsets.only(bottom: 12), child: w),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final hero = HeroPanel(
+      role: role,
+      title: widget.title,
+      subtitle: roleLabel(role),
+      detail: 'DISA • Smart Travel Planner',
+    );
+    if (role == 'Traveler' && kind == 'places') {
+      return VietnamDiscoveryPage(
+        title: widget.title,
+        header: hero,
+        fallback: const TravelArt(),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (_, _) => ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            hero,
+            const SizedBox(height: 18),
+            ..._contentWithSpacing(),
+          ],
+        ),
       ),
-    ),
-  );
-}
-
-class PlanPage extends StatefulWidget {
-  const PlanPage({super.key});
-  @override
-  State<PlanPage> createState() => _PlanPageState();
-}
-
-class _PlanPageState extends State<PlanPage> {
-  final dest = TextEditingController(text: 'TP. Hồ Chí Minh'),
-      budget = TextEditingController(text: '2000000'),
-      days = TextEditingController(text: '2'),
-      pref = TextEditingController(text: 'Văn hóa, ẩm thực');
-  String result = '';
-  @override
-  void dispose() {
-    dest.dispose();
-    budget.dispose();
-    days.dispose();
-    pref.dispose();
-    super.dispose();
+    );
   }
+}
+
+class _ProfilePage extends StatefulWidget {
+  const _ProfilePage({required this.api});
+
+  final DisaApi api;
+
+  @override
+  State<_ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<_ProfilePage> {
+  late Future<JsonObject> _profile = widget.api.getProfile();
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Lập kế hoạch du lịch')),
-    body: ListView(
-      padding: const EdgeInsets.all(18),
-      children: [
-        const HeroPanel(
-          role: 'Traveler',
-          title: 'Hành trình của bạn',
-          subtitle: 'Chọn điểm đến và sở thích',
-          detail: 'Lịch trình cá nhân hóa • Demo',
-        ),
-        const SizedBox(height: 20),
-        for (final pair in [
-          (dest, 'Điểm đến'),
-          (budget, 'Ngân sách (VNĐ)'),
-          (days, 'Số ngày'),
-          (pref, 'Sở thích'),
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: TextField(
-              controller: pair.$1,
-              decoration: InputDecoration(labelText: pair.$2),
-            ),
-          ),
-        FilledButton(
-          onPressed: () {
-            final n = int.tryParse(days.text);
-            if (dest.text.trim().isEmpty ||
-                n == null ||
-                n < 1 ||
-                n > 30 ||
-                (int.tryParse(budget.text) ?? 0) <= 0) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Nhập điểm đến, ngân sách hợp lệ và số ngày từ 1–30',
-                  ),
+    appBar: AppBar(title: const Text('Hồ sơ cá nhân')),
+    body: FutureBuilder<JsonObject>(
+      future: _profile,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${snapshot.error}'),
+                TextButton(
+                  onPressed: () =>
+                      setState(() => _profile = widget.api.getProfile()),
+                  child: const Text('Thử lại'),
                 ),
-              );
-              return;
-            }
-            setState(
-              () => result =
-                  'Ngân sách: ${budget.text} VNĐ\nSở thích: ${pref.text}\n${List.generate(n, (i) => 'Ngày ${i + 1}: ${dest.text} – khám phá địa điểm, ăn uống, nghỉ ngơi').join('\n')}',
-            );
-          },
-          child: const Text('Tạo lịch trình đề xuất'),
-        ),
-        if (result.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text(
-            'Lịch trình mẫu',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          Text(result),
-          const Text(
-            'Thời tiết và khoảng cách: dữ liệu minh họa, không phải API trực tiếp.',
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, {'name': dest.text, 'detail': result}),
-            child: const Text('Lưu lịch trình'),
-          ),
-        ],
-      ],
+              ],
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final user = snapshot.data!;
+        final avatar = user['avatarUrl'] as String?;
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (avatar == null || avatar.isEmpty)
+              const Icon(Icons.account_circle, size: 90, color: green)
+            else
+              Center(
+                child: CircleAvatar(
+                  radius: 45,
+                  foregroundImage: NetworkImage(avatar),
+                  child: const Icon(Icons.person),
+                ),
+              ),
+            ListTile(
+              title: const Text('Họ tên'),
+              subtitle: Text(user['fullName'] as String),
+            ),
+            ListTile(
+              title: const Text('Email'),
+              subtitle: Text(user['email'] as String),
+            ),
+            ListTile(
+              title: const Text('Vai trò'),
+              subtitle: Text(roleLabel(user['role'] as String)),
+            ),
+            if (user['phoneNumber'] case final String phone
+                when phone.isNotEmpty)
+              ListTile(
+                title: const Text('Số điện thoại'),
+                subtitle: Text(phone),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

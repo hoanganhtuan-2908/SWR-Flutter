@@ -65,6 +65,11 @@ public class ItineraryRepository
         _context.ItineraryItems.RemoveRange(items);
     }
 
+    public void AddItems(IEnumerable<ItineraryItem> items)
+    {
+        _context.ItineraryItems.AddRange(items);
+    }
+
     public async Task SaveAsync()
     {
         await _context.SaveChangesAsync();
