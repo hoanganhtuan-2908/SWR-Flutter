@@ -84,6 +84,8 @@ public class ItineraryService
 
         ApplyData(itinerary, dto);
 
+        _repository.AddItems(itinerary.Items);
+
         itinerary.UpdatedAt = DateTime.UtcNow;
 
         await _repository.SaveAsync();

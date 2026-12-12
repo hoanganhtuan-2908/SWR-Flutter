@@ -1,230 +1,932 @@
 import 'dart:async';
-import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import 'disa_api.dart';
+
+String _groupStatus(Object? status) => switch (status) {
+  'Waiting' => 'Chờ bắt đầu',
+  'InProgress' => 'Đang diễn ra',
+  'Completed' => 'Đã kết thúc',
+  'Cancelled' => 'Đã hủy',
+  _ => '$status',
+};
+
 class GroupTripPage extends StatefulWidget {
-  final String displayName;
-  final List<Map<String, String>> trips;
-  final Map<String, String>? initialTrip;
-  const GroupTripPage({super.key, required this.displayName, required this.trips, this.initialTrip});
+  const GroupTripPage({
+    super.key,
+    required this.api,
+    required this.session,
+    this.initialItineraryId,
+  });
+
+  final DisaApi api;
+  final Session session;
+  final String? initialItineraryId;
+
   @override
   State<GroupTripPage> createState() => _GroupTripPageState();
 }
 
-class _GroupTripPageState extends State<GroupTripPage> with WidgetsBindingObserver {
-  final name = TextEditingController(), group = TextEditingController(), code = TextEditingController(), itinerary = TextEditingController();
-  MapController map = MapController();
-  static const configured = String.fromEnvironment('DISA_GPS_API');
-  String get base => configured.isNotEmpty ? configured.replaceFirst(RegExp(r'/+$'), '') : (kIsWeb ? Uri.base.origin : 'http://10.0.2.2:8080');
-  String token = '', room = '', error = '';
-  Map<String, dynamic>? data;
-  Timer? ticker;
-  Timer? gps;
-  bool acquiring = false;
-  bool busy = false, polling = false, sharing = false, sending = false, foreground = true, mapReady = false;
-  int generation = 0;
-  DateTime? lastSent, lastSync;
-  List<Map<String,dynamic>> get members => (data?['members'] as List? ?? []).map((x) => Map<String,dynamic>.from(x as Map)).toList();
-  String get me => data?['me']?.toString() ?? '';
-  bool get leader => data?['leader'] == me;
-  bool get active => data?['status'] == 'active';
-  bool get ended => data?['status'] == 'ended';
+class _GroupTripPageState extends State<GroupTripPage> {
+  final _code = TextEditingController();
+  List<JsonObject> _groups = [];
+  List<JsonObject> _itineraries = [];
+  late String? _selectedId = widget.initialItineraryId;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_run(_load));
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _load() async {
+    final results = await Future.wait([
+      widget.api.getMyGroups(),
+      widget.api.getItineraries(),
+    ]);
+    final used = results.first.map((group) => group['itineraryId']).toSet();
+    final available = results.last
+        .where(
+          (trip) =>
+              !used.contains(trip['id']) &&
+              (trip['status'] == 'Draft' || trip['status'] == 'Planned'),
+        )
+        .toList();
+    if (!mounted) return;
+    setState(() {
+      _groups = results.first;
+      _itineraries = available;
+      if (!_itineraries.any((trip) => trip['id'] == _selectedId)) {
+        _selectedId = _itineraries.firstOrNull?['id'] as String?;
+      }
+    });
+  }
+
+  Future<void> _open(JsonObject group) async {
+    if (!mounted) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _GroupDetail(
+          api: widget.api,
+          session: widget.session,
+          initial: group,
+        ),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _create() async {
+    final trip = _itineraries.firstWhere((trip) => trip['id'] == _selectedId);
+    final settings = await showDialog<JsonObject>(
+      context: context,
+      builder: (_) => _GroupSettings(initial: {'name': trip['title']}),
+    );
+    if (settings == null || !mounted) return;
+    await _open(
+      await widget.api.createGroup({...settings, 'itineraryId': trip['id']}),
+    );
+  }
+
+  Future<void> _join() async {
+    final code = _code.text.trim().toUpperCase();
+    if (code.length < 6 || code.length > 12) {
+      throw const ApiException('Mã mời phải có từ 6 đến 12 ký tự.');
+    }
+    final group = await widget.api.joinGroup(code);
+    if (mounted) _code.clear();
+    await _open(group);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Chuyến đi nhóm'),
+      actions: [
+        IconButton(
+          tooltip: 'Làm mới',
+          onPressed: _busy ? null : () => _run(_load),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: () => _run(_load),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          Text('Nhóm của tôi', style: Theme.of(context).textTheme.titleLarge),
+          if (!_busy && _groups.isEmpty)
+            const Text('Bạn chưa tham gia nhóm nào.'),
+          for (final group in _groups)
+            Card(
+              child: ListTile(
+                title: Text(group['name'] as String),
+                subtitle: Text(
+                  '${_groupStatus(group['status'])} • ${group['memberCount']} thành viên',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy ? null : () => _run(() => _open(group)),
+              ),
+            ),
+          const SizedBox(height: 24),
+          if (_itineraries.isEmpty && !_busy)
+            const Text('Hãy tạo lịch trình trong mục Lập kế hoạch để mở nhóm.'),
+          if (_itineraries.isNotEmpty)
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'Lịch trình chung'),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _selectedId,
+                  isExpanded: true,
+                  isDense: true,
+                  items: [
+                    for (final trip in _itineraries)
+                      DropdownMenuItem(
+                        value: trip['id'] as String,
+                        child: Text(
+                          trip['title'] as String,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (id) => setState(() => _selectedId = id),
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _busy || _selectedId == null
+                ? null
+                : () => _run(_create),
+            icon: const Icon(Icons.group_add),
+            label: const Text('Tạo chuyến đi nhóm'),
+          ),
+          const Divider(height: 32),
+          TextField(
+            controller: _code,
+            enabled: !_busy,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'Mã mời'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _run(_join),
+            icon: const Icon(Icons.login),
+            label: const Text('Tham gia nhóm'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _GroupDetail extends StatefulWidget {
+  const _GroupDetail({
+    required this.api,
+    required this.session,
+    required this.initial,
+  });
+
+  final DisaApi api;
+  final Session session;
+  final JsonObject initial;
+
+  @override
+  State<_GroupDetail> createState() => _GroupDetailState();
+}
+
+class _GroupDetailState extends State<_GroupDetail>
+    with WidgetsBindingObserver {
+  static const _gpsSettings = LocationSettings(
+    accuracy: LocationAccuracy.high,
+    timeLimit: Duration(seconds: 12),
+  );
+  final _map = MapController();
+  late JsonObject _group = widget.initial;
+  List<JsonObject> _members = [];
+  List<JsonObject> _alerts = [];
+  Map<String, JsonObject> _locations = {};
+  StreamSubscription<void>? _hubSubscription;
+  Timer? _refreshTimer, _gpsTimer, _locationRefresh;
+  Future<void>? _gpsStart, _gpsSend, _gpsStop;
+  bool _foreground = true, _loading = false, _busy = false, _mapReady = false;
+  bool _publishing = false, _needsStop = false, _acquiring = false;
+  int _revision = 0, _gpsGeneration = 0;
+  String? _error, _refreshError, _gpsError;
+
+  DisaApi get _api => widget.api;
+  String get _id => widget.initial['id'] as String;
+  String get _userId => widget.session.userId;
+  bool get _leader => _group['leaderId'] == _userId;
+  bool get _active => _group['status'] == 'InProgress';
+  bool get _waiting => _group['status'] == 'Waiting';
+  bool get _serverSharing => _locations[_userId]?['isSharingLocation'] == true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    name.text = widget.displayName;
-    final t = widget.initialTrip ?? (widget.trips.isEmpty ? null : widget.trips.last);
-    if (t != null) selectTrip(t);
-  }
-  void selectTrip(Map<String,String> t) {
-    group.text = '${t['name'] ?? ''} • Group Trip';
-    itinerary.text = t['detail'] ?? '';
-  }
-  Future<Map<String,dynamic>> request(String action, [Map<String,dynamic> payload = const {}]) async {
-    final res = await http.post(Uri.parse('$base/api/$action'), headers: {
-      'Content-Type':'application/json', if(token.isNotEmpty) 'Authorization':'Bearer $token',
-    }, body: jsonEncode({'code':room, ...payload})).timeout(const Duration(seconds: 10));
-    final decoded = Map<String,dynamic>.from(jsonDecode(utf8.decode(res.bodyBytes)) as Map);
-    if(res.statusCode != 200) throw Exception(decoded['error'] ?? 'HTTP ${res.statusCode}');
-    return decoded;
-  }
-  void apply(Map<String,dynamic> value) {
-    if (!mounted) return;
-    if (data != null && (value['now'] as num) < (data!['now'] as num)) return;
-    final firstLocation = !members.any((m)=>loc(m)!=null);
-    setState(() { data=value; lastSync=DateTime.now(); error=''; });
-    if (ended || (sharing && !members.any((m)=>m['id']==me && m['sharing']==true))) {
-      generation++; setState(()=>sharing=false); gps?.cancel(); gps=null;
-    }
-    if(firstLocation && members.any((m)=>loc(m)!=null)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if(mounted && mapReady) {
-          final available=members.where((m)=>loc(m)!=null).toList();
-          if(available.isNotEmpty) map.move(point(loc(available.first)!), 15);
-        }
+    _members = jsonObjects(widget.initial['members']);
+    _hubSubscription = _api.watchLocations(_id).listen((_) {
+      _locationRefresh ??= Timer(const Duration(milliseconds: 350), () {
+        _locationRefresh = null;
+        unawaited(_refresh(onlyLocations: true));
       });
-    }
-  }
-  Future<void> run(Future<void> Function() f) async {
-    if(busy) return;
-    setState(() {busy=true; error='';});
-    try {await f();} catch(e) {if(mounted) setState(()=>error=e.toString());}
-    finally {if(mounted) setState(()=>busy=false);}
-  }
-  Future<void> enter(bool create) async {
-    final result = await request(create?'create':'join', {
-      'name':name.text.trim(), if(create) 'group':group.text.trim(),
-      if(create) 'itinerary':itinerary.text.trim(), if(!create) 'code':code.text.trim(),
     });
-    if(!mounted) return;
-    token=result['token'] as String; room=result['code'] as String;
-    result.remove('token'); apply(result);
-    ticker?.cancel(); ticker=Timer.periodic(const Duration(seconds:3), (_)=>refresh());
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refresh(),
+    );
+    unawaited(_refresh());
   }
-  Future<void> refresh() async {
-    if(!mounted || !foreground || polling || busy || sending || room.isEmpty) return;
-    polling=true; final currentRoom=room;
-    try {final r=await request('state'); if(room==currentRoom && !busy && !sending) apply(r);}
-    catch(e){if(mounted && room==currentRoom) setState(()=>error='Mất kết nối: $e');}
-    finally {polling=false;}
-  }
-  Future<void> action(String a,[Map<String,dynamic> p=const {}]) async {apply(await request(a,p));}
-  Future<void> startSharing() async {
-    // On Safari permission is requested by getCurrentPosition after explicit consent.
-    if (!mounted || !foreground) return;
-    final agreed=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-      title:const Text('Chia sẻ vị trí thật?'),
-      content:const Text('Mọi thành viên trong nhóm này có thể xem vị trí của bạn trong lúc chuyến đi đang diễn ra. Bạn có thể dừng bất cứ lúc nào.'),
-      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Không')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Đồng ý'))],
-    ));
-    if(agreed!=true || !mounted || !foreground) return;
-    final g=++generation;
-    if(!kIsWeb) {
-      if (!await Geolocator.isLocationServiceEnabled()) throw Exception('Hãy bật dịch vụ định vị.');
-      var permission=await Geolocator.checkPermission();
-      if(permission==LocationPermission.denied) permission=await Geolocator.requestPermission();
-      if(permission==LocationPermission.denied || permission==LocationPermission.deniedForever) throw Exception('Bạn chưa cấp quyền GPS.');
+
+  Future<void> _refresh({bool onlyLocations = false}) async {
+    if (!mounted || !_foreground || _busy || _loading) return;
+    _loading = true;
+    final revision = _revision;
+    try {
+      final results = await Future.wait<Object>([
+        _api.getLocations(_id),
+        _api.getAlerts(_id),
+        if (!onlyLocations) ...[_api.getGroup(_id), _api.getMembers(_id)],
+      ]);
+      if (!mounted || revision != _revision) return;
+      final firstLocation = !_locations.values.any(
+        (location) => _point(location) != null,
+      );
+      setState(() {
+        _locations = {
+          for (final location in results[0] as List<JsonObject>)
+            location['userId'] as String: location,
+        };
+        _alerts = results[1] as List<JsonObject>;
+        if (!onlyLocations) {
+          _group = results[2] as JsonObject;
+          _members = results[3] as List<JsonObject>;
+        }
+        _refreshError = null;
+      });
+      if (!_active && _publishing) {
+        _cancelGps();
+        _needsStop = false;
+      }
+      if (firstLocation && _mapReady) {
+        final first = _locations.values
+            .map(_point)
+            .whereType<LatLng>()
+            .firstOrNull;
+        if (first != null) _map.move(first, 15);
+      }
+    } on Exception catch (error) {
+      if (mounted && revision == _revision) {
+        setState(() => _refreshError = '$error');
+      }
+    } finally {
+      _loading = false;
+      if (mounted && revision != _revision) unawaited(_refresh());
     }
-    final initial=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:20)));
-    if(!mounted || !foreground || g!=generation) return;
-    final result=await request('share');
-    if(!mounted || !foreground || g!=generation){await request('stop');return;}
-    sharing=true; lastSent=null; apply(result);
-    await sendPosition(initial,g);
-    if(!mounted || !sharing || g!=generation) return;
-    gps=Timer.periodic(const Duration(seconds:5), (_) => acquire(g));
   }
-  Future<void> acquire(int g) async {
-    if(acquiring || !mounted || !sharing || !foreground || g!=generation) return;
-    acquiring=true;
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    _revision++;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final p=await Geolocator.getCurrentPosition(locationSettings:const LocationSettings(accuracy:LocationAccuracy.high,timeLimit:Duration(seconds:12)));
-      await sendPosition(p,g);
-    } catch(e){if(mounted && sharing && g==generation) setState(()=>error='GPS chưa cập nhật: $e');}
-    finally{acquiring=false;}
+      await action();
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        unawaited(_refresh());
+      }
+    }
   }
-  Future<void> sendPosition(Position p,int g) async {
-    if(!mounted || !sharing || !foreground || g!=generation || sending) return;
-    if(lastSent!=null && DateTime.now().difference(lastSent!)<const Duration(seconds:3)) return;
-    if(DateTime.now().difference(p.timestamp).abs()>const Duration(seconds:30)) return;
-    sending=true; lastSent=DateTime.now();
+
+  void _replaceGroup(JsonObject group) {
+    if (!mounted) return;
+    setState(() {
+      _group = group;
+      _members = jsonObjects(group['members']);
+      if (!_active) _locations = {};
+    });
+  }
+
+  Future<void> _editSettings() async {
+    final settings = await showDialog<JsonObject>(
+      context: context,
+      builder: (_) => _GroupSettings(initial: _group),
+    );
+    if (settings != null && mounted) {
+      _replaceGroup(await _api.updateGroupSettings(_id, settings));
+    }
+  }
+
+  Future<void> _enableGps() async {
+    final consent = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Chia sẻ vị trí của bạn?'),
+        content: const Text(
+          'Các thành viên trong nhóm có thể xem vị trí của bạn trong chuyến đi. Bạn có thể dừng chia sẻ bất cứ lúc nào.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Đồng ý'),
+          ),
+        ],
+      ),
+    );
+    if (consent != true || !mounted || !_foreground) return;
+    final generation = ++_gpsGeneration;
+    if (!kIsWeb) {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw const ApiException('Hãy bật dịch vụ định vị.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw const ApiException('Bạn chưa cấp quyền truy cập vị trí.');
+      }
+    }
+    final initial = await Geolocator.getCurrentPosition(
+      locationSettings: _gpsSettings,
+    );
+    if (!mounted || !_foreground || generation != _gpsGeneration) return;
+    if (_gpsStop case final pending?) await pending;
+    if (!mounted || !_foreground || generation != _gpsGeneration) return;
+    _needsStop = true;
     try {
-      final result=await request('location',{'lat':p.latitude,'lon':p.longitude,'accuracy':p.accuracy});
-      if(mounted && g==generation) apply(result);
-    } catch(e){if(mounted && g==generation) setState(()=>error='Không gửi được GPS: $e');}
-    finally{sending=false;}
+      await (_gpsStart = _api.startSharing(_id));
+    } finally {
+      _gpsStart = null;
+    }
+    if (!mounted || !_foreground || generation != _gpsGeneration) return;
+    setState(() {
+      _publishing = true;
+      _gpsError = null;
+    });
+    await _send(initial, generation);
+    if (!mounted || !_publishing || generation != _gpsGeneration) return;
+    _gpsTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _acquire(generation),
+    );
   }
-  Future<void> stopSharing() async {
-    generation++; sharing=false; gps?.cancel(); gps=null;
-    if(mounted) setState((){});
-    if(room.isEmpty || token.isEmpty) return;
-    try {final r=await request('stop'); if(mounted) apply(r);}
-    catch(e){if(mounted) setState(()=>error='Chưa xác nhận dừng trên server; vị trí hết hạn sau 60 giây. $e');}
+
+  Future<void> _acquire(int generation) async {
+    if (_acquiring || !_publishing || !_foreground) return;
+    _acquiring = true;
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: _gpsSettings,
+      );
+      await _send(position, generation);
+    } on Exception catch (error) {
+      if (mounted && generation == _gpsGeneration) {
+        setState(() => _gpsError = 'Không lấy được vị trí: $error');
+      }
+    } finally {
+      _acquiring = false;
+    }
   }
+
+  Future<void> _send(Position position, int generation) async {
+    if (!mounted ||
+        !_publishing ||
+        !_foreground ||
+        generation != _gpsGeneration ||
+        _gpsSend != null) {
+      return;
+    }
+    if (DateTime.now().difference(position.timestamp).abs() >
+        const Duration(seconds: 30)) {
+      setState(() => _gpsError = 'Đang chờ tọa độ GPS mới.');
+      return;
+    }
+    Future<void> publish() async {
+      try {
+        final location = await _api.updateLocation(_id, {
+          'latitude': position.latitude,
+          'longitude': position.longitude,
+          'accuracy': position.accuracy,
+        });
+        if (!mounted || generation != _gpsGeneration) return;
+        setState(() {
+          _locations[_userId] = location;
+          _gpsError = null;
+        });
+      } on Exception catch (error) {
+        if (mounted && generation == _gpsGeneration) {
+          setState(() => _gpsError = 'Không gửi được vị trí: $error');
+        }
+      }
+    }
+
+    try {
+      await (_gpsSend = publish());
+    } finally {
+      _gpsSend = null;
+    }
+  }
+
+  void _cancelGps() {
+    _gpsGeneration++;
+    _gpsTimer?.cancel();
+    _publishing = false;
+  }
+
+  Future<void> _stopGps({bool force = false}) async {
+    _cancelGps();
+    if (_gpsStop case final pending?) return pending;
+    if (!_needsStop && !force) return;
+
+    Future<void> stop() async {
+      try {
+        await _gpsStart;
+      } on Exception {
+        // Ask the server to stop even when the enable response was lost.
+      }
+      await _gpsSend;
+      await _api.stopSharing(_id);
+      _needsStop = false;
+      if (mounted) {
+        setState(() {
+          _locations.remove(_userId);
+          _gpsError = null;
+        });
+      }
+    }
+
+    try {
+      await (_gpsStop = stop());
+    } finally {
+      _gpsStop = null;
+    }
+  }
+
+  Future<void> _stopQuietly() async {
+    try {
+      await _stopGps();
+    } on Exception catch (error) {
+      if (mounted) {
+        setState(() => _gpsError = 'Chưa xác nhận dừng chia sẻ: $error');
+      }
+    }
+  }
+
   @override
-  void didChangeAppLifecycleState(AppLifecycleState s) {
-    foreground=s==AppLifecycleState.resumed;
-    // Inactive may be a system permission prompt; only stop when truly backgrounded.
-    if(s==AppLifecycleState.paused || s==AppLifecycleState.hidden || s==AppLifecycleState.detached){if(sharing) unawaited(stopSharing());}
-    if(foreground) unawaited(refresh());
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _foreground = true;
+      unawaited(_refresh());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _foreground = false;
+      unawaited(_stopQuietly());
+    }
   }
+
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this); ticker?.cancel(); generation++;
-    gps?.cancel(); if(sharing && room.isNotEmpty) unawaited(request('stop').then<void>((_) {},onError:(Object _){}));
-    name.dispose();group.dispose();code.dispose();itinerary.dispose();map.dispose();super.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    _locationRefresh?.cancel();
+    unawaited(_hubSubscription?.cancel());
+    _foreground = false;
+    unawaited(_stopQuietly());
+    _map.dispose();
+    super.dispose();
   }
-  Map<String,dynamic>? loc(Map<String,dynamic> m) {
-    final l=m['loc']; if(l is! Map || m['sharing']!=true) return null;
-    final age=DateTime.now().difference(lastSync ?? DateTime.now()).inMilliseconds/1000 + ((data?['now'] as num? ?? 0)-(l['at'] as num));
-    if(age>60) return null; return Map<String,dynamic>.from(l);
+
+  LatLng? _point(JsonObject? location) {
+    if (!_active ||
+        location == null ||
+        location['isStale'] == true ||
+        location['isSharingLocation'] != true) {
+      return null;
+    }
+    final latitude = location['latitude'] as num?;
+    final longitude = location['longitude'] as num?;
+    if (latitude == null || longitude == null) return null;
+    return LatLng(latitude.toDouble(), longitude.toDouble());
   }
-  LatLng point(Map<String,dynamic> l)=>LatLng((l['lat'] as num).toDouble(),(l['lon'] as num).toDouble());
-  double? distance(Map<String,dynamic> m) {
-    final a=loc(m); final leaders=members.where((x)=>x['id']==data?['leader']);
-    if(a==null || leaders.isEmpty) return null; final b=loc(leaders.first);
-    if(b==null) return null;
-    return Geolocator.distanceBetween((a['lat'] as num).toDouble(),(a['lon'] as num).toDouble(),(b['lat'] as num).toDouble(),(b['lon'] as num).toDouble());
+
+  Widget _mapView() {
+    final markers = <Marker>[];
+    for (final location in _locations.values) {
+      final point = _point(location);
+      if (point == null) continue;
+      markers.add(
+        Marker(
+          point: point,
+          width: 128,
+          height: 60,
+          child: Column(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    location['fullName'] as String,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.location_pin,
+                size: 30,
+                color: location['isOutOfRange'] == true
+                    ? Colors.red
+                    : location['userId'] == _userId
+                    ? Colors.blue
+                    : Colors.green,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 320,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: FlutterMap(
+          mapController: _map,
+          options: MapOptions(
+            initialCenter:
+                markers.firstOrNull?.point ?? const LatLng(10.7769, 106.7009),
+            initialZoom: markers.isEmpty ? 12 : 15,
+            onMapReady: () => _mapReady = true,
+          ),
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: 'com.example.swr',
+            ),
+            MarkerLayer(markers: markers),
+            const SimpleAttributionWidget(
+              source: Text('© OpenStreetMap contributors'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
-  bool far(Map<String,dynamic> m) {
-    final a=loc(m); final leaders=members.where((x)=>x['id']==data?['leader']);
-    if(a==null || leaders.isEmpty || m['id']==data?['leader']) return false;
-    final b=loc(leaders.first); if(b==null) return false;
-    final now=(data?['now'] as num? ?? 0)+DateTime.now().difference(lastSync ?? DateTime.now()).inMilliseconds/1000;
-    return now-(a['at'] as num)<15 && now-(b['at'] as num)<15 && (a['accuracy'] as num)<=100 && (b['accuracy'] as num)<=100 && (distance(m)??0)>(data?['threshold'] as num? ?? 500)+(a['accuracy'] as num)+(b['accuracy'] as num);
+
+  Widget _member(JsonObject member) {
+    final userId = member['userId'];
+    final location = _locations[userId];
+    final point = _point(location);
+    final status = switch (location?['locationStatus']) {
+      'WaitingForGPS' => 'Đang chờ vị trí',
+      'Stale' => 'Vị trí đã cũ',
+      'LowAccuracy' => 'GPS có độ chính xác thấp',
+      'OutOfRange' => 'Xa trưởng nhóm',
+      'Sharing' => 'Đang chia sẻ vị trí',
+      _ =>
+        member['isSharingLocation'] == true && location == null
+            ? 'Đang chờ vị trí'
+            : 'Chưa chia sẻ vị trí',
+    };
+    final distance = location?['distanceFromLeader'] as num?;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.person_pin_circle),
+        title: Text(
+          '${member['fullName']}${userId == _userId ? ' (Bạn)' : ''}${member['role'] == 'Leader' ? ' • Trưởng nhóm' : ''}',
+        ),
+        subtitle: Text(
+          distance == null
+              ? status
+              : '$status • Cách trưởng nhóm ${distance.round()} m',
+        ),
+        trailing: point == null
+            ? null
+            : IconButton(
+                tooltip: 'Xem vị trí',
+                icon: const Icon(Icons.my_location),
+                onPressed: () {
+                  if (_mapReady) _map.move(point, 16);
+                },
+              ),
+      ),
+    );
   }
-  Widget input(TextEditingController c,String label,{int lines=1})=>Padding(padding:const EdgeInsets.only(bottom:12),child:TextField(controller:c,maxLines:lines,decoration:InputDecoration(labelText:label)));
+
   @override
-  Widget build(BuildContext context) {
-    final located=members.where((m)=>loc(m)!=null).toList();
-    return Scaffold(appBar:AppBar(title:const Text('Du lịch nhóm • Live GPS')),body:ListView(padding:const EdgeInsets.all(16),children:[
-      Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:const Color(0xff087F70),borderRadius:BorderRadius.circular(20)),child:const Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(Icons.groups,color:Colors.white,size:36),SizedBox(height:8),Text('Cùng đi, không lạc nhau',style:TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.bold)),Text('Chia sẻ GPS thật khi bạn đồng ý • Đồng bộ nhóm 3 giây • GPS 5 giây',style:TextStyle(color:Colors.white70))])),
-      const SizedBox(height:16),
-      if(error.isNotEmpty) Card(child:Padding(padding:const EdgeInsets.all(12),child:Text(error,style:const TextStyle(color:Colors.red)))),
-      if(busy) const LinearProgressIndicator(),
-      if(data==null)...[
-        input(name,'Tên hiển thị của bạn'),
-        if(widget.trips.isNotEmpty) ...[const Text('Chọn lịch trình đã tạo:'),Wrap(spacing:8,children:widget.trips.map((t)=>ActionChip(label:Text(t['name']??'Lịch trình'),onPressed:()=>setState(()=>selectTrip(t)))).toList()),const SizedBox(height:12)],
-        input(group,'Tên chuyến đi nhóm'),input(itinerary,'Lịch trình chung',lines:4),
-        FilledButton.icon(onPressed:busy?null:()=>run(()=>enter(true)),icon:const Icon(Icons.group_add),label:const Text('Tạo chuyến đi nhóm')),
-        const Divider(height:36),input(code,'Mã mời từ bạn bè'),
-        OutlinedButton.icon(onPressed:busy?null:()=>run(()=>enter(false)),icon:const Icon(Icons.login),label:const Text('Tham gia nhóm')),
-        const SizedBox(height:12),const Text('Cần kết nối server GPS chung. Mỗi người có phiên nhóm riêng, kể cả khi dùng tài khoản demo giống nhau.'),
-      ] else ...[
-        Text(data!['name'].toString(),style:Theme.of(context).textTheme.headlineSmall),
-        ListTile(contentPadding:EdgeInsets.zero,title:Text('Mã mời: $room'),subtitle:Text(ended?'Đã kết thúc':active?'Đang diễn ra':'Chờ bắt đầu'),trailing:IconButton(tooltip:'Sao chép mã',icon:const Icon(Icons.copy),onPressed:()=>Clipboard.setData(ClipboardData(text:room)))),
-        ExpansionTile(title:const Text('Lịch trình chung'),children:[Padding(padding:const EdgeInsets.all(12),child:Text(data!['itinerary'].toString()))]),
-        if(leader && !active && !ended) FilledButton(onPressed:busy?null:()=>run(()=>action('start')),child:const Text('Bắt đầu hành trình')),
-        if(leader && !ended) Row(children:[const Expanded(child:Text('Ngưỡng cảnh báo')),DropdownButton<int>(value:(data!['threshold'] as num).toInt(),items:[100,300,500,1000,5000].map((v)=>DropdownMenuItem(value:v,child:Text('$v m'))).toList(),onChanged:busy?null:(v){if(v!=null) run(()=>action('threshold',{'threshold':v}));})]),
-        if(active) FilledButton.icon(onPressed:sharing?()=>unawaited(stopSharing()):busy?null:()=>run(startSharing),icon:Icon(sharing?Icons.location_off:Icons.my_location),label:Text(sharing?'Dừng chia sẻ vị trí':'Bật chia sẻ GPS của tôi')),
-        const SizedBox(height:12),
-        SizedBox(height:330,child:ClipRRect(borderRadius:BorderRadius.circular(18),child:FlutterMap(mapController:map,options:MapOptions(initialCenter:located.isEmpty?const LatLng(10.7769,106.7009):point(loc(located.first)!),initialZoom:located.isEmpty?12:15,onMapReady:(){mapReady=true;}),children:[
-          TileLayer(urlTemplate:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',userAgentPackageName:'com.example.swr'),
-          MarkerLayer(markers:located.map((m)=>Marker(point:point(loc(m)!),width:100,height:55,child:Column(children:[Container(padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(8)),child:Text(m['name'].toString(),overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:12))),Icon(Icons.location_pin,size:29,color:far(m)?Colors.red:m['id']==me?Colors.blue:Colors.green)]))).toList()),
-          RichAttributionWidget(attributions:[TextSourceAttribution('© OpenStreetMap contributors')]),
-        ]))),
-        const Align(alignment:Alignment.centerRight,child:Text('© OpenStreetMap contributors',style:TextStyle(fontSize:11))),
-        if(located.isEmpty) const Padding(padding:EdgeInsets.all(8),child:Text('Chưa có vị trí được chia sẻ. Bản đồ đang ở vị trí mặc định, không phải GPS của thành viên.')),
-        Text('Thành viên (${members.length})',style:Theme.of(context).textTheme.titleLarge),
-        for(final m in members) Card(child:ListTile(
-          leading:Icon(Icons.person_pin_circle,color:far(m)?Colors.red:const Color(0xff087F70)),
-          title:Text('${m['name']}${m['id']==me?' (Bạn)':''}${m['id']==data!['leader']?' • Trưởng nhóm':''}'),
-          subtitle:Text(loc(m)==null?(m['sharing']==true?'Đang chờ GPS / mất tín hiệu':'Không chia sẻ vị trí'):'Cách trưởng nhóm: ${distance(m)?.round().toString()??'—'} m • GPS ±${(loc(m)!['accuracy'] as num).round()} m\n${DateTime.now().difference(lastSync??DateTime.now()).inSeconds+((data!['now'] as num)-(loc(m)!['at'] as num)).round()} giây trước${far(m)?' • Xa nhóm':''}'),
-          trailing:loc(m)==null?null:IconButton(icon:const Icon(Icons.my_location),tooltip:'Xem vị trí trên bản đồ',onPressed:(){final l=loc(m);if(mapReady && l!=null) map.move(point(l),16);}),
-        )),
-        for(final m in members.where(far)) Card(color:Colors.red.shade50,child:ListTile(leading:const Icon(Icons.warning,color:Colors.red),title:Text('${m['name']} đang ở xa trưởng nhóm'),subtitle:Text('Khoảng cách ${distance(m)?.round()} m. Hãy liên hệ để kiểm tra.'))),
-        const SizedBox(height:12),
-        if(leader && !ended) OutlinedButton(onPressed:busy?null:()=>run(()async{await stopSharing();await action('end');}),child:const Text('Kết thúc chuyến đi')),
-        OutlinedButton(onPressed:busy?null:()=>run(()async{await stopSharing();await request('leave');ticker?.cancel();if(mounted)setState((){data=null;room='';token='';mapReady=false;map=MapController();});}),child:Text(ended?'Đóng nhóm':leader?'Rời nhóm (kết thúc nhóm)':'Rời nhóm')),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(_group['name'] as String),
+      actions: [
+        IconButton(
+          tooltip: 'Làm mới',
+          onPressed: _busy ? null : () => _refresh(),
+          icon: const Icon(Icons.refresh),
+        ),
       ],
-    ]));
+    ),
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          for (final error in [
+            _error,
+            _refreshError,
+            _gpsError,
+          ].whereType<String>())
+            Text(
+              error,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              '${_groupStatus(_group['status'])} • ${_group['destination']}',
+            ),
+            subtitle: Text(
+              'Mã mời: ${_group['inviteCode']} • ${_members.length}/${_group['maxMembers']} thành viên',
+            ),
+            trailing: IconButton(
+              tooltip: 'Sao chép mã mời',
+              icon: const Icon(Icons.copy),
+              onPressed: () => Clipboard.setData(
+                ClipboardData(text: _group['inviteCode'] as String),
+              ),
+            ),
+          ),
+          if (_group['description'] case final String description
+              when description.isNotEmpty)
+            Text(description),
+          ExpansionTile(
+            title: const Text('Lịch trình chung'),
+            children: [
+              for (final item in jsonObjects(_group['items']))
+                ListTile(
+                  title: Text(
+                    'Ngày ${item['dayNumber']} • ${item['placeName']}',
+                  ),
+                ),
+            ],
+          ),
+          if (_leader && (_waiting || _active))
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _run(_editSettings),
+              icon: const Icon(Icons.settings_outlined),
+              label: Text('Cài đặt nhóm • ${_group['distanceLimitMeters']} m'),
+            ),
+          if (_leader && _waiting)
+            FilledButton(
+              onPressed: _busy || _members.length < 2
+                  ? null
+                  : () => _run(
+                      () async => _replaceGroup(await _api.startGroup(_id)),
+                    ),
+              child: const Text('Bắt đầu hành trình'),
+            ),
+          if (_leader && _waiting && _members.length < 2)
+            const Text('Cần ít nhất hai thành viên để bắt đầu.'),
+          if (_active) ...[
+            if (!_publishing)
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _run(_enableGps),
+                icon: const Icon(Icons.my_location),
+                label: const Text('Bật chia sẻ GPS'),
+              ),
+            if (_publishing || _serverSharing || _needsStop)
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _run(() => _stopGps(force: true)),
+                icon: const Icon(Icons.location_off),
+                label: const Text('Dừng chia sẻ GPS'),
+              ),
+          ],
+          const SizedBox(height: 12),
+          _mapView(),
+          const SizedBox(height: 12),
+          Text('Thành viên', style: Theme.of(context).textTheme.titleLarge),
+          for (final member in _members) _member(member),
+          const SizedBox(height: 12),
+          Text(
+            'Cảnh báo khoảng cách',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          if (_alerts.isEmpty) const Text('Chưa có cảnh báo.'),
+          for (final alert in _alerts)
+            ListTile(
+              leading: Icon(
+                alert['isResolved'] == true
+                    ? Icons.check_circle_outline
+                    : Icons.warning_amber,
+              ),
+              title: Text(
+                '${alert['fullName']} • ${(alert['distanceMeters'] as num).round()} m',
+              ),
+              subtitle: Text(
+                alert['isResolved'] == true
+                    ? 'Đã xử lý'
+                    : alert['message'] as String,
+              ),
+            ),
+          if (_leader && _active)
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() async {
+                      final group = await _api.endGroup(_id);
+                      _cancelGps();
+                      _needsStop = false;
+                      _replaceGroup(group);
+                    }),
+              child: const Text('Kết thúc chuyến đi'),
+            ),
+          if (!_leader && (_waiting || _active))
+            OutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() async {
+                      await _api.leaveGroup(_id);
+                      _cancelGps();
+                      _needsStop = false;
+                      if (context.mounted) Navigator.pop(context);
+                    }),
+              child: const Text('Rời nhóm'),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _GroupSettings extends StatefulWidget {
+  const _GroupSettings({required this.initial});
+
+  final JsonObject initial;
+
+  @override
+  State<_GroupSettings> createState() => _GroupSettingsState();
+}
+
+class _GroupSettingsState extends State<_GroupSettings> {
+  final _form = GlobalKey<FormState>();
+  late final _name = _controller('name');
+  late final _description = _controller('description');
+  late final _maxMembers = _controller('maxMembers', '20');
+  late final _distance = _controller('distanceLimitMeters', '500');
+
+  TextEditingController _controller(String key, [String fallback = '']) =>
+      TextEditingController(text: widget.initial[key]?.toString() ?? fallback);
+
+  @override
+  void dispose() {
+    for (final controller in [_name, _description, _maxMembers, _distance]) {
+      controller.dispose();
+    }
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      widget.initial.containsKey('id') ? 'Cài đặt nhóm' : 'Tạo chuyến đi nhóm',
+    ),
+    content: Form(
+      key: _form,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _name,
+              maxLength: 200,
+              decoration: const InputDecoration(labelText: 'Tên nhóm'),
+              validator: (value) => value!.trim().length < 2
+                  ? 'Tên nhóm cần ít nhất 2 ký tự.'
+                  : null,
+            ),
+            TextFormField(
+              controller: _description,
+              maxLength: 1000,
+              decoration: const InputDecoration(labelText: 'Mô tả'),
+            ),
+            TextFormField(
+              controller: _maxMembers,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Số thành viên tối đa',
+              ),
+              validator: (value) {
+                final number = int.tryParse(value!.trim());
+                final minimum = widget.initial['memberCount'] as int? ?? 2;
+                final min = minimum > 2 ? minimum : 2;
+                return number == null || number < min || number > 50
+                    ? 'Nhập số nguyên từ $min đến 50.'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _distance,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Ngưỡng cảnh báo (m)',
+              ),
+              validator: (value) {
+                final distance = double.tryParse(value!.trim());
+                return distance == null ||
+                        !distance.isFinite ||
+                        distance < 50 ||
+                        distance > 10000
+                    ? 'Nhập từ 50 đến 10.000 m.'
+                    : null;
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (!_form.currentState!.validate()) return;
+          Navigator.pop(context, <String, dynamic>{
+            'name': _name.text.trim(),
+            'description': _description.text.trim(),
+            'maxMembers': int.parse(_maxMembers.text.trim()),
+            'distanceLimitMeters': double.parse(_distance.text.trim()),
+          });
+        },
+        child: const Text('Lưu'),
+      ),
+    ],
+  );
 }

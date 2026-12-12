@@ -1,45 +1,34 @@
-# DISA Flutter V3 + Group Trip Live GPS
+# DISA Smart Travel Planner
 
-Source được chỉnh sửa trực tiếp từ DISA_Flutter_4_Actors_UI_V3.rar. Các màn hình Traveler, Partner, Manager, Admin, đăng nhập demo và cảnh quan vẫn giữ nguyên. Thay phần nhóm demo bằng `lib/group_trip.dart`, có server đồng bộ GPS độc lập `server/server.py` (Python 3.10+ standard library, không cần pip). Không phải Expo/React Native.
+Flutter sử dụng Backend ASP.NET Core trong thư mục `../../DISA.Backend`. Tài khoản, lịch trình, nhóm và GPS dùng dữ liệu từ Backend. Các màn hình voucher, kiểm duyệt và quản trị hiện dùng dữ liệu mẫu vì Backend chưa cung cấp API cho các chức năng đó.
 
-## Chạy trên Windows + iPhone (Safari HTTPS)
+## Chạy với Backend .NET
 
-1. Giải nén ZIP, vào thư mục có `pubspec.yaml` (ví dụ `D:\DISA_Group_GPS`).
-2. Trong PowerShell:
+Từ thư mục gốc của repo, mở PowerShell. Đặt `ConnectionStrings__DefaultConnection` thành chuỗi kết nối tới SQL Server của bạn nếu cấu hình trong `DISA.Backend/appsettings.json` không phù hợp. Khởi tạo cơ sở dữ liệu bằng migration EF Core với `dotnet ef database update --project .\DISA.Backend` nếu đã cài `dotnet-ef`.
 
 ```powershell
+# Dùng dòng này nếu môi trường phát triển chưa có khóa JWT.
+$env:Jwt__Key = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+dotnet run --project .\DISA.Backend --launch-profile http
+```
+
+Mở PowerShell thứ hai từ thư mục gốc của repo và chạy Flutter Web.
+
+```powershell
+cd .\DISA_Flutter_V4_Group_GPS\DISA_Group_GPS
 flutter pub get
-flutter build web
-py -3 server/server.py
+flutter run -d chrome --web-hostname localhost --web-port 8080 --dart-define=DISA_API_URL=http://localhost:5046
 ```
 
-Nếu không có lệnh `py` nhưng có Python, chạy `python server/server.py`. Server chạy cổng 8080; giữ cửa sổ mở. Trên laptop, mở http://localhost:8080 để kiểm tra giao diện. Không dùng `flutter run -d chrome` cho luồng này vì API và app cần cùng origin.
+- Windows mặc định kết nối `http://localhost:5046`. Android Emulator mặc định kết nối `http://10.0.2.2:5046` ở chế độ debug.
+- Khi dùng điện thoại thật, truyền `--dart-define=DISA_API_URL=https://<backend>` với địa chỉ HTTPS mà thiết bị có thể truy cập. Với Flutter Web, có thể bỏ biến này nếu phục vụ Flutter và Backend cùng origin. Nếu chạy khác origin, thêm origin của Flutter vào `Cors:AllowedOrigins` trong cấu hình Backend (ví dụ `Cors__AllowedOrigins__0=https://<frontend>`). Trình duyệt trên điện thoại cần trang HTTPS để cấp quyền GPS.
 
-3. Cài cloudflared nếu chưa có: `winget install --id Cloudflare.cloudflared -e` (hoặc tải từ https://developers.cloudflare.com/tunnel/downloads/). Mở PowerShell mới rồi chạy:
+## Kiểm tra luồng chính
 
-```powershell
-cloudflared tunnel --url http://localhost:8080
-```
+- Đăng ký hai tài khoản Traveler khác nhau. Kiểm tra đăng nhập và mở hồ sơ cá nhân.
+- Tạo lịch trình nháp, mở chi tiết và chỉnh sửa. Bắt đầu rồi hoàn thành một lịch trình cá nhân, sau đó kiểm tra lịch sử. Có thể xóa lịch trình khi còn là bản nháp và chưa liên kết với nhóm.
+- Tạo nhóm từ lịch trình nháp khác. Dùng mã mời để tham gia bằng tài khoản thứ hai. Trưởng nhóm bắt đầu hành trình khi có ít nhất hai thành viên và có thể thay đổi ngưỡng cảnh báo trong cài đặt nhóm.
+- Cấp quyền GPS trên hai thiết bị, kiểm tra bản đồ và cảnh báo. `LocationChanged` từ SignalR báo cho Flutter tải lại vị trí và cảnh báo. Một lần làm mới định kỳ qua HTTP cũng cập nhật thông tin nhóm nếu kết nối hub bị gián đoạn.
+- Kiểm tra Dừng chia sẻ, Rời nhóm của thành viên và Kết thúc chuyến đi của trưởng nhóm.
 
-4. Mở URL HTTPS `https://....trycloudflare.com` thực tế do terminal cung cấp trên Safari iPhone. Hai điện thoại mở **cùng một URL**. Nếu tunnel báo lỗi, kiểm tra log và tài liệu Cloudflare; không sử dụng IP LAN HTTP cho GPS iPhone. Chỉ chia sẻ URL và mã nhóm với người thử nghiệm đáng tin cậy; đóng tunnel khi test xong.
-
-## Test 2 điện thoại
-
-- Đăng nhập Traveler: `customer@gmail.com` / `123456789` (tài khoản mock có sẵn, có thể dùng cùng tài khoản trên hai máy nhưng nhập tên hiển thị khác nhau).
-- Máy A: Lập kế hoạch → tạo đề xuất → lưu → Tạo nhóm từ lịch trình gần nhất, hoặc mở Chuyến đi nhóm → nhập tên nhóm và lịch trình → Tạo chuyến đi nhóm.
-- Máy B: Chuyến đi nhóm → nhập tên và mã mời của A → Tham gia nhóm.
-- Máy A: Bắt đầu hành trình. Cả hai máy: Bật chia sẻ GPS → Đồng ý → Cho phép Safari truy cập vị trí chính xác. Giữ màn hình nhóm mở.
-- Nhấn biểu tượng định vị bên cạnh từng thành viên để chuyển bản đồ đến vị trí tương ứng. Trưởng nhóm chọn ngưỡng 100/300/500/1000/5000 m. Khoảng cách đường chim bay tính đến trưởng nhóm, cảnh báo trong app khi dữ liệu còn mới và vượt ngưỡng kể cả sai số GPS. Không có thông báo push.
-- Bấm Dừng chia sẻ để xóa vị trí trên server. Trưởng nhóm kết thúc chuyến đi để xóa vị trí toàn nhóm. Nếu tắt app, client dừng cập nhật và cố gắng thông báo server; server tự xóa tọa độ cũ sau 60 giây (sweep mỗi 5 giây).
-- Nếu đóng trang nhóm hoặc tải lại trình duyệt, phiên nhóm trong bộ nhớ client sẽ mất. Hãy test trong cùng màn hình; tạo nhóm mới nếu mất phiên trưởng nhóm. Nhóm hết hạn sau 24 giờ hoặc server khởi động lại.
-
-## Kiểm thử Android emulator (tùy chọn)
-
-Giữ server Python chạy tại 127.0.0.1:8080 rồi `flutter run -d emulator-5554`. Debug manifest cho phép HTTP cục bộ. Android thật có thể dùng server HTTPS từ tunnel: `flutter run --dart-define=DISA_GPS_API=https://TEN-TUNNEL.trycloudflare.com -d ID_THIET_BI`. Không có project native iOS trong RAR gốc; Safari là phương án chạy trên iPhone từ Windows.
-
-## Phạm vi và giới hạn
-
-- Nhóm và GPS thực qua HTTP polling: xem danh sách mỗi 3 giây, yêu cầu GPS mỗi 5 giây khi đang mở trang và đã đồng ý. Thời gian thực tế phụ thuộc thiết bị, mạng và độ chính xác GPS. Không định vị nền, không bảo đảm chống lạc tuyệt đối.
-- OpenStreetMap tiles cần Internet. Chỉ phù hợp demo nhỏ; sản phẩm thật cần dịch vụ tile phù hợp và tuân thủ chính sách sử dụng https://operations.osmfoundation.org/policies/tiles/.
-- Server Python là bản demo độc lập, chưa nối IAM/.NET/SQL Server. Mã mời ngẫu nhiên và token phiên giới hạn xem vị trí trong nhóm; đăng nhập app cũ vẫn là mock, chưa có xác thực danh tính thực, rate limiting hoặc lưu trữ production. Không dùng với người lạ hay dữ liệu nhạy cảm. Không lưu lịch sử tọa độ. Người tham gia phải đồng ý chia sẻ.
-- Đã chạy test API bằng 2 client HTTP giả lập: `cd server; py -3 -m unittest -v test_server`. Không phải test GPS thật. Flutter SDK không có trong môi trường tạo file nên chưa chạy `flutter analyze`, build hoặc test iPhone.
+Chạy `flutter test` trong thư mục Flutter để so sánh các lời gọi REST với route được khai báo trong các controller .NET.
