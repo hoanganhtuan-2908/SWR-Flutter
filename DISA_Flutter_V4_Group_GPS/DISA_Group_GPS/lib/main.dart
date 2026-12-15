@@ -6,6 +6,9 @@ import 'disa_api.dart';
 import 'group_trip.dart';
 import 'itineraries.dart';
 import 'landscapes.dart';
+import 'partner_pages.dart';
+import 'session_storage.dart';
+import 'traveler_vouchers.dart';
 import 'vietnam_discovery.dart';
 
 void main() => runApp(const DisaApp());
@@ -23,7 +26,7 @@ const accents = [
 Color roleColor(String role) => switch (role) {
   'Admin' => const Color(0xff3454B4),
   'Manager' => const Color(0xff7543A6),
-  'Partner' => const Color(0xffBD641B),
+  'Partner' => const Color(0xff1E3A5F),
   _ => green,
 };
 String roleLabel(String role) => switch (role) {
@@ -311,11 +314,20 @@ class DisaApp extends StatefulWidget {
 class _DisaAppState extends State<DisaApp> {
   final _navigator = GlobalKey<NavigatorState>();
   late final DisaApi _api = widget.api ?? DisaApi();
+  Session? _initialSession;
 
   @override
   void initState() {
     super.initState();
     _api.onSessionExpired = () => _logout(expired: true);
+    if (widget.api == null) {
+      final saved = loadSavedSession();
+      if (saved != null) {
+        _initialSession = saved;
+        _api.restoreSession(saved);
+        unawaited(_api.getProfile().catchError((Object _) => <String, dynamic>{}));
+      }
+    }
   }
 
   @override
@@ -326,6 +338,7 @@ class _DisaAppState extends State<DisaApp> {
   }
 
   void _logout({bool expired = false}) {
+    clearSavedSession();
     _api.signOut();
     _navigator.currentState?.pushAndRemoveUntil<void>(
       MaterialPageRoute(
@@ -337,6 +350,7 @@ class _DisaAppState extends State<DisaApp> {
   }
 
   void _signedIn(Session session) {
+    saveSession(session);
     _navigator.currentState?.pushReplacement<void, void>(
       MaterialPageRoute(
         builder: (_) =>
@@ -391,7 +405,9 @@ class _DisaAppState extends State<DisaApp> {
         ),
       ),
     ),
-    home: Login(api: _api, onSignedIn: _signedIn),
+    home: _initialSession != null
+        ? Dashboard(api: _api, session: _initialSession!, onLogout: _logout)
+        : Login(api: _api, onSignedIn: _signedIn),
   );
 }
 
@@ -415,7 +431,8 @@ class _LoginState extends State<Login> {
   final email = TextEditingController(), pass = TextEditingController();
   final fullName = TextEditingController(), confirm = TextEditingController();
   final phone = TextEditingController();
-  bool hide = true, registering = false, busy = false;
+  final businessName = TextEditingController(), businessAddress = TextEditingController();
+  bool hide = true, registering = false, registeringPartner = false, busy = false;
   late String error = widget.expired
       ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
       : '';
@@ -426,6 +443,8 @@ class _LoginState extends State<Login> {
     fullName.dispose();
     confirm.dispose();
     phone.dispose();
+    businessName.dispose();
+    businessAddress.dispose();
     super.dispose();
   }
 
@@ -439,10 +458,12 @@ class _LoginState extends State<Login> {
     if (registering &&
         (fullName.text.trim().length < 2 ||
             pass.text.length < 8 ||
-            confirm.text != pass.text)) {
+            confirm.text != pass.text ||
+            (registeringPartner && businessName.text.trim().length < 2))) {
       setState(
-        () => error =
-            'Nhập họ tên, mật khẩu từ 8 ký tự và xác nhận đúng mật khẩu.',
+        () => error = registeringPartner
+            ? 'Nhập họ tên, tên doanh nghiệp, mật khẩu từ 8 ký tự và xác nhận đúng mật khẩu.'
+            : 'Nhập họ tên, mật khẩu từ 8 ký tự và xác nhận đúng mật khẩu.',
       );
       return;
     }
@@ -452,14 +473,26 @@ class _LoginState extends State<Login> {
     });
     try {
       final session = registering
-          ? await widget.api.register({
-              'fullName': fullName.text.trim(),
-              'email': address,
-              'password': pass.text,
-              'confirmPassword': confirm.text,
-              if (phone.text.trim().isNotEmpty)
-                'phoneNumber': phone.text.trim(),
-            })
+          ? (registeringPartner
+                ? await widget.api.registerPartner({
+                    'fullName': fullName.text.trim(),
+                    'email': address,
+                    'password': pass.text,
+                    'confirmPassword': confirm.text,
+                    if (phone.text.trim().isNotEmpty)
+                      'phoneNumber': phone.text.trim(),
+                    'businessName': businessName.text.trim(),
+                    if (businessAddress.text.trim().isNotEmpty)
+                      'address': businessAddress.text.trim(),
+                  })
+                : await widget.api.register({
+                    'fullName': fullName.text.trim(),
+                    'email': address,
+                    'password': pass.text,
+                    'confirmPassword': confirm.text,
+                    if (phone.text.trim().isNotEmpty)
+                      'phoneNumber': phone.text.trim(),
+                  }))
           : await widget.api.login(address, pass.text);
       if (mounted) widget.onSignedIn(session);
     } on Exception catch (problem) {
@@ -553,6 +586,25 @@ class _LoginState extends State<Login> {
                 const SizedBox(height: 6),
                 const SizedBox(height: 22),
                 if (registering) ...[
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(
+                        value: false,
+                        label: Text('Khách du lịch'),
+                        icon: Icon(Icons.person_outline),
+                      ),
+                      ButtonSegment(
+                        value: true,
+                        label: Text('Đối tác'),
+                        icon: Icon(Icons.storefront_outlined),
+                      ),
+                    ],
+                    selected: {registeringPartner},
+                    onSelectionChanged: busy
+                        ? null
+                        : (v) => setState(() => registeringPartner = v.first),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: fullName,
                     enabled: !busy,
@@ -560,6 +612,24 @@ class _LoginState extends State<Login> {
                     decoration: const InputDecoration(labelText: 'Họ tên'),
                   ),
                   const SizedBox(height: 12),
+                  if (registeringPartner) ...[
+                    TextField(
+                      controller: businessName,
+                      enabled: !busy,
+                      decoration: const InputDecoration(
+                        labelText: 'Tên doanh nghiệp / Cơ sở *',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: businessAddress,
+                      enabled: !busy,
+                      decoration: const InputDecoration(
+                        labelText: 'Địa chỉ kinh doanh (tùy chọn)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                 ],
                 TextField(
                   controller: email,
@@ -667,19 +737,56 @@ class _DashboardState extends State<Dashboard> {
   String get email => widget.session.email;
   String get role => widget.session.role;
   int? _tripCount;
+  int? _points;
+  int? _partnerVoucherCount;
+  int? _partnerUsedCount;
+  int? _pendingReviews;
+  int? _approvedReviews;
+  int? _pendingPartners;
 
   @override
   void initState() {
     super.initState();
-    if (role == 'Traveler') unawaited(_refreshTripCount());
+    unawaited(_refreshMetrics());
   }
 
-  Future<void> _refreshTripCount() async {
+  Future<void> _refreshMetrics() async {
     try {
-      final trips = await widget.api.getItineraries();
-      if (mounted) setState(() => _tripCount = trips.length);
+      if (role == 'Traveler') {
+        final results = await Future.wait([
+          widget.api.getItineraries(),
+          widget.api.getProfile(),
+        ]);
+        if (!mounted) return;
+        setState(() {
+          _tripCount = (results[0] as List).length;
+          _points = ((results[1] as JsonObject)['rewardPoints'] as num?)?.toInt();
+        });
+      } else if (role == 'Partner') {
+        final stats = await widget.api.getPartnerVoucherUsage();
+        if (!mounted) return;
+        setState(() {
+          _partnerVoucherCount = (stats['totalVouchers'] as num?)?.toInt();
+          _partnerUsedCount = (stats['totalUsed'] as num?)?.toInt();
+        });
+      } else if (role == 'Manager') {
+        final reqs = await widget.api.getModerationRequests();
+        if (!mounted) return;
+        setState(() {
+          _pendingReviews = reqs.where((r) => r['status'] == 'Pending').length;
+          _approvedReviews = reqs.where((r) => r['status'] == 'Approved').length;
+        });
+      } else if (role == 'Admin') {
+        final partners = await widget.api.getModerationPartners();
+        if (!mounted) return;
+        setState(() {
+          _pendingPartners = partners
+              .where((p) => p['approvalStatus'] == 'Pending')
+              .length;
+        });
+      }
     } on Exception {
-      if (mounted) setState(() => _tripCount = null);
+      // Keep dashboard interactive even when metrics fail to refresh.
     }
   }
 
@@ -713,29 +820,93 @@ class _DashboardState extends State<Dashboard> {
     ],
   };
   Future<void> open(BuildContext c, String key, String name) async {
+    var mutated = false;
+    void markChanged() => mutated = true;
     await Navigator.push<void>(
       c,
       MaterialPageRoute(
-        builder: (_) => switch (key) {
-          'groups' => GroupTripPage(api: widget.api, session: widget.session),
-          'plan' || 'trips' => ItinerariesPage(
-            api: widget.api,
-            session: widget.session,
-            history: key == 'trips',
-          ),
-          'profile' => _ProfilePage(api: widget.api),
-          _ => Feature(email: email, role: role, kind: key, title: name),
+        builder: (_) {
+          if (key == 'profile') return _ProfilePage(api: widget.api);
+          if (role == 'Traveler') {
+            return switch (key) {
+              'groups' => GroupTripPage(api: widget.api, session: widget.session),
+              'plan' || 'trips' => ItinerariesPage(
+                api: widget.api,
+                session: widget.session,
+                history: key == 'trips',
+              ),
+              'vouchers' => TravelerVouchersPage(
+                api: widget.api,
+                onChanged: markChanged,
+              ),
+              _ => Feature(email: email, role: role, kind: key, title: name),
+            };
+          }
+          if (role == 'Partner') {
+            return switch (key) {
+              'places' => PartnerPlacesPage(api: widget.api),
+              'vouchers' => PartnerVouchersPage(
+                api: widget.api,
+                onChanged: markChanged,
+              ),
+              'confirm' => PartnerConfirmVoucherPage(
+                api: widget.api,
+                onChanged: markChanged,
+              ),
+              'usage' => PartnerUsageStatsPage(api: widget.api),
+              'submit' => PartnerModerationPage(
+                api: widget.api,
+                title: name,
+                showSubmitButton: true,
+              ),
+              'results' => PartnerModerationPage(api: widget.api, title: name),
+              _ => Feature(email: email, role: role, kind: key, title: name),
+            };
+          }
+          if (role == 'Manager') {
+            return switch (key) {
+              'review' => ModerationReviewPage(
+                api: widget.api,
+                title: name,
+                pendingOnly: true,
+                onChanged: markChanged,
+              ),
+              'results' => ModerationReviewPage(
+                api: widget.api,
+                title: name,
+                pendingOnly: false,
+                onChanged: markChanged,
+              ),
+              'partners' => PartnersApprovalPage(
+                api: widget.api,
+                title: name,
+                canApprove: false,
+              ),
+              _ => Feature(email: email, role: role, kind: key, title: name),
+            };
+          }
+          if (role == 'Admin' && key == 'partners') {
+            return PartnersApprovalPage(
+              api: widget.api,
+              title: name,
+              canApprove: true,
+              onChanged: markChanged,
+            );
+          }
+          return Feature(email: email, role: role, kind: key, title: name);
         },
       ),
     );
-    if (mounted && (key == 'plan' || key == 'groups')) {
-      await _refreshTripCount();
+    if (mounted &&
+        (mutated ||
+            (role == 'Traveler' && (key == 'plan' || key == 'groups')))) {
+      await _refreshMetrics();
     }
   }
 
   List<Metric> get metrics => switch (role) {
     'Traveler' => [
-      Metric('Điểm thưởng', '${store.points}', Icons.stars, green),
+      Metric('Điểm thưởng', _points?.toString() ?? '—', Icons.stars, green),
       Metric(
         'Chuyến đi',
         _tripCount?.toString() ?? '—',
@@ -747,7 +918,7 @@ class _DashboardState extends State<Dashboard> {
       Metric('Tài khoản', '${store.users.length}', Icons.people, accents[1]),
       Metric(
         'Đối tác chờ duyệt',
-        '${store.partners.where((p) => p['status'] == 'Chờ duyệt').length}',
+        _pendingPartners?.toString() ?? '—',
         Icons.handshake,
         accents[3],
       ),
@@ -755,13 +926,13 @@ class _DashboardState extends State<Dashboard> {
     'Manager' => [
       Metric(
         'Chờ kiểm duyệt',
-        '${store.requests.where((r) => r['status'] == 'Chờ duyệt').length}',
+        _pendingReviews?.toString() ?? '—',
         Icons.pending_actions,
         accents[2],
       ),
       Metric(
         'Đã duyệt',
-        '${store.requests.where((r) => r['status'] == 'Đã duyệt').length}',
+        _approvedReviews?.toString() ?? '—',
         Icons.check_circle,
         green,
       ),
@@ -769,13 +940,13 @@ class _DashboardState extends State<Dashboard> {
     _ => [
       Metric(
         'Voucher',
-        '${store.vouchers.length}',
+        _partnerVoucherCount?.toString() ?? '—',
         Icons.local_offer,
         accents[3],
       ),
       Metric(
         'Đã sử dụng',
-        '${store.vouchers.where((v) => v['status'] == 'Đã sử dụng').length}',
+        _partnerUsedCount?.toString() ?? '—',
         Icons.verified,
         green,
       ),
@@ -1327,6 +1498,100 @@ class _ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<_ProfilePage> {
   late Future<JsonObject> _profile = widget.api.getProfile();
 
+  Future<void> _editProfile(JsonObject user) async {
+    final fullName = TextEditingController(text: user['fullName'] as String? ?? '');
+    final phone = TextEditingController(text: user['phoneNumber'] as String? ?? '');
+    final partner = user['partnerProfile'] as JsonObject?;
+    final business = TextEditingController(
+      text: partner?['businessName'] as String? ?? '',
+    );
+    final address = TextEditingController(
+      text: partner?['address'] as String? ?? '',
+    );
+    final desc = TextEditingController(
+      text: partner?['description'] as String? ?? '',
+    );
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cập nhật hồ sơ'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: fullName,
+                decoration: const InputDecoration(labelText: 'Họ tên *'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: phone,
+                decoration: const InputDecoration(labelText: 'Số điện thoại'),
+              ),
+              if (partner != null) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: business,
+                  decoration: const InputDecoration(labelText: 'Tên doanh nghiệp'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: address,
+                  decoration: const InputDecoration(labelText: 'Địa chỉ'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: desc,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Mô tả doanh nghiệp'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        final updated = await widget.api.updateProfile({
+          'fullName': fullName.text.trim(),
+          'phoneNumber': phone.text.trim(),
+          if (partner != null) ...{
+            'businessName': business.text.trim(),
+            'address': address.text.trim(),
+            'description': desc.text.trim(),
+          },
+        });
+        if (mounted) {
+          setState(() => _profile = Future.value(updated));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Đã cập nhật hồ sơ.')),
+          );
+        }
+      } on Exception catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        }
+      }
+    }
+    fullName.dispose();
+    phone.dispose();
+    business.dispose();
+    address.dispose();
+    desc.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Hồ sơ cá nhân')),
@@ -1353,6 +1618,7 @@ class _ProfilePageState extends State<_ProfilePage> {
         }
         final user = snapshot.data!;
         final avatar = user['avatarUrl'] as String?;
+        final partner = user['partnerProfile'] as JsonObject?;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -1378,12 +1644,36 @@ class _ProfilePageState extends State<_ProfilePage> {
               title: const Text('Vai trò'),
               subtitle: Text(roleLabel(user['role'] as String)),
             ),
+            if (user['role'] == 'Traveler')
+              ListTile(
+                title: const Text('Điểm thưởng'),
+                subtitle: Text('${user['rewardPoints'] ?? 0} điểm'),
+              ),
             if (user['phoneNumber'] case final String phone
                 when phone.isNotEmpty)
               ListTile(
                 title: const Text('Số điện thoại'),
                 subtitle: Text(phone),
               ),
+            if (partner != null) ...[
+              const Divider(),
+              ListTile(
+                title: const Text('Doanh nghiệp'),
+                subtitle: Text(partner['businessName'] as String),
+                trailing: statusChip(partner['approvalStatus'] as String),
+              ),
+              if ((partner['address'] as String?)?.isNotEmpty == true)
+                ListTile(
+                  title: const Text('Địa chỉ'),
+                  subtitle: Text(partner['address'] as String),
+                ),
+            ],
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => _editProfile(user),
+              icon: const Icon(Icons.edit),
+              label: const Text('Chỉnh sửa hồ sơ'),
+            ),
           ],
         );
       },

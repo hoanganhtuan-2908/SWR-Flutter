@@ -55,6 +55,39 @@ public class AuthController : ControllerBase
         }
     }
 
+    // POST: api/auth/register-partner
+    [HttpPost("register-partner")]
+    [AllowAnonymous]
+    public async Task<IActionResult> RegisterPartner(
+        [FromBody] RegisterPartnerDto dto)
+    {
+        try
+        {
+            var result = await _authService
+                .RegisterPartnerAsync(dto);
+
+            return StatusCode(201, new
+            {
+                message = "Partner registered successfully.",
+                data = result
+            });
+        }
+        catch (InvalidOperationException)
+        {
+            return Conflict(new
+            {
+                message = "Email already exists."
+            });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new
+            {
+                message = ex.Message
+            });
+        }
+    }
+
     // POST: api/auth/login
     [HttpPost("login")]
     [AllowAnonymous]
@@ -94,22 +127,42 @@ public class AuthController : ControllerBase
             return Unauthorized();
         }
 
-        var user = await _userRepository.GetByIdAsync(id);
+        var profile = await _authService.GetProfileAsync(id);
 
-        if (user == null || !user.IsActive)
+        if (profile == null)
         {
             return Unauthorized();
         }
 
-        return Ok(new
+        return Ok(profile);
+    }
+
+    // PUT: api/auth/me
+    [HttpPut("me")]
+    [Authorize]
+    public async Task<IActionResult> UpdateMe(
+        [FromBody] UpdateProfileDto dto)
+    {
+        var userId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (!Guid.TryParse(userId, out var id))
         {
-            user.Id,
-            user.FullName,
-            user.Email,
-            user.PhoneNumber,
-            user.AvatarUrl,
-            user.Role,
-            user.CreatedAt
-        });
+            return Unauthorized();
+        }
+
+        try
+        {
+            var result = await _authService.UpdateProfileAsync(id, dto);
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Unauthorized();
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 }

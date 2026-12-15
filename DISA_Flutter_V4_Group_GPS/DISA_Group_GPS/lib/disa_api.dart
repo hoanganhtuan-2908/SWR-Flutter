@@ -18,6 +18,14 @@ class Session {
       accessToken = json['accessToken'] as String;
 
   final String userId, fullName, email, role, accessToken;
+
+  JsonObject toJson() => {
+    'userId': userId,
+    'fullName': fullName,
+    'email': email,
+    'role': role,
+    'accessToken': accessToken,
+  };
 }
 
 class ApiException implements Exception {
@@ -58,6 +66,8 @@ class DisaApi {
     final basePath = _baseUrl.path.replaceFirst(RegExp(r'/+$'), '');
     return _baseUrl.replace(path: '$basePath$path', queryParameters: query);
   }
+
+  void restoreSession(Session session) => _session = session;
 
   void signOut() => _session = null;
 
@@ -157,10 +167,16 @@ class DisaApi {
   Future<Session> register(JsonObject form) =>
       _authenticate('/api/auth/register', form);
 
+  Future<Session> registerPartner(JsonObject form) =>
+      _authenticate('/api/auth/register-partner', form);
+
   Future<Session> login(String email, String password) =>
       _authenticate('/api/auth/login', {'email': email, 'password': password});
 
   Future<JsonObject> getProfile() => _object('GET', '/api/auth/me');
+
+  Future<JsonObject> updateProfile(JsonObject profile) =>
+      _object('PUT', '/api/auth/me', body: profile);
 
   Future<JsonObject> createItinerary(JsonObject draft) =>
       _object('POST', '/api/itineraries', body: draft);
@@ -229,6 +245,111 @@ class DisaApi {
 
   Future<List<JsonObject>> getAlerts(String id) =>
       _list('/api/group-trips/$id/alerts');
+
+  // Partner Places
+  Future<List<JsonObject>> getPartnerPlaces() => _list('/api/partner/places');
+
+  Future<JsonObject> createPartnerPlace(JsonObject place) =>
+      _object('POST', '/api/partner/places', body: place);
+
+  Future<JsonObject> updatePartnerPlace(String id, JsonObject place) =>
+      _object('PUT', '/api/partner/places/$id', body: place);
+
+  Future<void> deletePartnerPlace(String id) async {
+    await _request('DELETE', '/api/partner/places/$id');
+  }
+
+  Future<JsonObject> submitPartnerPlace(String id) =>
+      _object('POST', '/api/partner/places/$id/submit');
+
+  // Partner Vouchers
+  Future<List<JsonObject>> getPartnerVouchers() =>
+      _list('/api/partner/vouchers');
+
+  Future<JsonObject> createPartnerVoucher(JsonObject voucher) =>
+      _object('POST', '/api/partner/vouchers', body: voucher);
+
+  Future<JsonObject> updatePartnerVoucher(String id, JsonObject voucher) =>
+      _object('PUT', '/api/partner/vouchers/$id', body: voucher);
+
+  Future<void> deletePartnerVoucher(String id) async {
+    await _request('DELETE', '/api/partner/vouchers/$id');
+  }
+
+  Future<JsonObject> submitPartnerVoucher(String id) =>
+      _object('POST', '/api/partner/vouchers/$id/submit');
+
+  Future<JsonObject> confirmVoucherUsage(String redemptionCode) => _object(
+    'POST',
+    '/api/partner/vouchers/confirm',
+    body: {'redemptionCode': redemptionCode},
+  );
+
+  Future<JsonObject> getPartnerVoucherUsage() =>
+      _object('GET', '/api/partner/vouchers/usage');
+
+  // Partner Moderation
+  Future<List<JsonObject>> getPartnerModeration() =>
+      _list('/api/partner/moderation');
+
+  Future<JsonObject> createPartnerModeration(String title, String content) =>
+      _object(
+        'POST',
+        '/api/partner/moderation',
+        body: {'title': title, 'content': content},
+      );
+
+  // Traveler Vouchers
+  Future<List<JsonObject>> getAvailableVouchers() => _list('/api/vouchers');
+
+  Future<JsonObject> redeemVoucher(String id, {String? itineraryId}) => _object(
+    'POST',
+    '/api/vouchers/$id/redeem',
+    body: {'itineraryId': itineraryId},
+  );
+
+  Future<List<JsonObject>> getMyVouchers() => _list('/api/vouchers/my');
+
+  Future<JsonObject> attachVoucherToItinerary(
+    String id,
+    String? itineraryId,
+  ) => _object(
+    'PUT',
+    '/api/vouchers/my/$id/attach-itinerary',
+    body: {'itineraryId': itineraryId},
+  );
+
+  Future<List<JsonObject>> getItineraryVouchers(String id) =>
+      _list('/api/vouchers/itinerary/$id');
+
+  // Public Places
+  Future<List<JsonObject>> getPublicPlaces() => _list('/api/places');
+
+  // Manager & Admin Moderation
+  Future<List<JsonObject>> getModerationRequests() => _list('/api/moderation');
+
+  Future<JsonObject> reviewModerationRequest(
+    String id, {
+    required bool approved,
+    String? note,
+  }) => _object(
+    'POST',
+    '/api/moderation/$id/review',
+    body: {'approved': approved, 'reviewerNote': note},
+  );
+
+  Future<List<JsonObject>> getModerationPartners() =>
+      _list('/api/moderation/partners');
+
+  Future<JsonObject> reviewPartner(
+    String id, {
+    required bool approved,
+    String? note,
+  }) => _object(
+    'POST',
+    '/api/moderation/partners/$id/review',
+    body: {'approved': approved, 'reviewerNote': note},
+  );
 
   Stream<void> watchLocations(String groupId) {
     final session = _session;

@@ -56,14 +56,25 @@ void main() {
         requests.add(route);
         if (request.body.isNotEmpty) bodies[route] = jsonDecode(request.body);
 
-        if (path == '/api/auth/register' || path == '/api/auth/login') {
+        if (path == '/api/auth/register' ||
+            path == '/api/auth/register-partner' ||
+            path == '/api/auth/login') {
           expect(request.headers['Authorization'], isNull);
-          return _json(_auth, path.endsWith('register') ? 201 : 200);
+          return _json(_auth, path.contains('register') ? 201 : 200);
         }
         expect(request.headers['Authorization'], 'Bearer test-token');
         if (request.method == 'DELETE') return http.Response('', 204);
         if (request.method == 'GET' &&
             (path == '/api/itineraries' ||
+                path == '/api/partner/places' ||
+                path == '/api/partner/vouchers' ||
+                path == '/api/partner/moderation' ||
+                path == '/api/vouchers' ||
+                path == '/api/vouchers/my' ||
+                path == '/api/places' ||
+                path == '/api/moderation' ||
+                path == '/api/moderation/partners' ||
+                path.startsWith('/api/vouchers/itinerary/') ||
                 RegExp(
                   r'/(history|my-groups|members|locations|alerts)$',
                 ).hasMatch(path))) {
@@ -72,7 +83,12 @@ void main() {
         return _json(
           {'id': _id},
           request.method == 'POST' &&
-                  (path == '/api/itineraries' || path == '/api/group-trips')
+                  (path == '/api/itineraries' ||
+                      path == '/api/group-trips' ||
+                      path == '/api/partner/places' ||
+                      path == '/api/partner/vouchers' ||
+                      path == '/api/partner/moderation' ||
+                      path.endsWith('/redeem'))
               ? 201
               : 200,
         );
@@ -106,9 +122,29 @@ void main() {
       'accuracy': 5.0,
     };
 
+    const partnerRegistration = {
+      'fullName': 'Partner',
+      'email': 'partner@example.test',
+      'password': 'password',
+      'confirmPassword': 'password',
+      'businessName': 'Cafe Xanh',
+    };
+    const profileUpdate = {'fullName': 'Updated Name'};
+    const placeDraft = {'name': 'Cafe Xanh', 'region': 'TP. Hồ Chí Minh'};
+    const voucherDraft = {
+      'code': 'DISA20',
+      'title': 'Giảm 20%',
+      'discountType': 'Percent',
+      'discountValue': 20,
+      'pointsCost': 100,
+      'quantityTotal': 50,
+    };
+
     expect((await api.register(registration)).userId, _id);
+    expect((await api.registerPartner(partnerRegistration)).userId, _id);
     await api.login('traveler@example.test', 'password');
     await api.getProfile();
+    await api.updateProfile(profileUpdate);
     await api.createItinerary(draft);
     await api.getItineraries();
     await api.getItinerary(_id);
@@ -131,20 +167,62 @@ void main() {
     await api.getLocations(_id);
     await api.stopSharing(_id);
     await api.getAlerts(_id);
+    await api.getPartnerPlaces();
+    await api.createPartnerPlace(placeDraft);
+    await api.updatePartnerPlace(_id, placeDraft);
+    await api.deletePartnerPlace(_id);
+    await api.submitPartnerPlace(_id);
+    await api.getPartnerVouchers();
+    await api.createPartnerVoucher(voucherDraft);
+    await api.updatePartnerVoucher(_id, voucherDraft);
+    await api.deletePartnerVoucher(_id);
+    await api.submitPartnerVoucher(_id);
+    await api.confirmVoucherUsage('DISA-12345678');
+    await api.getPartnerVoucherUsage();
+    await api.getPartnerModeration();
+    await api.createPartnerModeration('Yêu cầu', 'Nội dung');
+    await api.getAvailableVouchers();
+    await api.redeemVoucher(_id, itineraryId: _id);
+    await api.getMyVouchers();
+    await api.attachVoucherToItinerary(_id, _id);
+    await api.getItineraryVouchers(_id);
+    await api.getPublicPlaces();
+    await api.getModerationRequests();
+    await api.reviewModerationRequest(_id, approved: true, note: 'OK');
+    await api.getModerationPartners();
+    await api.reviewPartner(_id, approved: true, note: 'OK');
 
     expect(requests, unorderedEquals(_backendRoutes()));
     expect(bodies, {
       'POST /api/auth/register': registration,
+      'POST /api/auth/register-partner': partnerRegistration,
       'POST /api/auth/login': {
         'email': 'traveler@example.test',
         'password': 'password',
       },
+      'PUT /api/auth/me': profileUpdate,
       'POST /api/itineraries': draft,
       'PUT /api/itineraries/$_id': draft,
       'POST /api/group-trips': {...settings, 'itineraryId': _id},
       'POST /api/group-trips/join': {'inviteCode': '123456789ABC'},
       'PUT /api/group-trips/$_id/settings': settings,
       'POST /api/group-trips/$_id/location': coordinates,
+      'POST /api/partner/places': placeDraft,
+      'PUT /api/partner/places/$_id': placeDraft,
+      'POST /api/partner/vouchers': voucherDraft,
+      'PUT /api/partner/vouchers/$_id': voucherDraft,
+      'POST /api/partner/vouchers/confirm': {'redemptionCode': 'DISA-12345678'},
+      'POST /api/partner/moderation': {'title': 'Yêu cầu', 'content': 'Nội dung'},
+      'POST /api/vouchers/$_id/redeem': {'itineraryId': _id},
+      'PUT /api/vouchers/my/$_id/attach-itinerary': {'itineraryId': _id},
+      'POST /api/moderation/$_id/review': {
+        'approved': true,
+        'reviewerNote': 'OK',
+      },
+      'POST /api/moderation/partners/$_id/review': {
+        'approved': true,
+        'reviewerNote': 'OK',
+      },
     });
   });
 

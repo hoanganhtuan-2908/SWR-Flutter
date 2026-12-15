@@ -27,6 +27,16 @@ public class AppDbContext : DbContext
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PartnerProfile> PartnerProfiles => Set<PartnerProfile>();
+
+    public DbSet<PartnerPlace> PartnerPlaces => Set<PartnerPlace>();
+
+    public DbSet<Voucher> Vouchers => Set<Voucher>();
+
+    public DbSet<UserVoucher> UserVouchers => Set<UserVoucher>();
+
+    public DbSet<ModerationRequest> ModerationRequests => Set<ModerationRequest>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -127,5 +137,74 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // PartnerProfile
+        modelBuilder.Entity<PartnerProfile>()
+            .HasIndex(x => x.UserId)
+            .IsUnique();
+
+        modelBuilder.Entity<PartnerProfile>()
+            .HasOne(x => x.User)
+            .WithOne(x => x.PartnerProfile)
+            .HasForeignKey<PartnerProfile>(x => x.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // PartnerPlace
+        modelBuilder.Entity<PartnerPlace>()
+            .HasOne(x => x.Partner)
+            .WithMany(x => x.Places)
+            .HasForeignKey(x => x.PartnerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        // Voucher
+        modelBuilder.Entity<Voucher>()
+            .HasIndex(x => x.Code)
+            .IsUnique();
+
+        modelBuilder.Entity<Voucher>()
+            .Property(x => x.DiscountValue)
+            .HasPrecision(18, 2);
+
+        modelBuilder.Entity<Voucher>()
+            .HasOne(x => x.Partner)
+            .WithMany(x => x.Vouchers)
+            .HasForeignKey(x => x.PartnerId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Voucher>()
+            .HasOne(x => x.Place)
+            .WithMany(x => x.Vouchers)
+            .HasForeignKey(x => x.PlaceId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // UserVoucher
+        modelBuilder.Entity<UserVoucher>()
+            .HasIndex(x => x.RedemptionCode)
+            .IsUnique();
+
+        modelBuilder.Entity<UserVoucher>()
+            .HasOne(x => x.Voucher)
+            .WithMany(x => x.UserVouchers)
+            .HasForeignKey(x => x.VoucherId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<UserVoucher>()
+            .HasOne(x => x.User)
+            .WithMany(x => x.UserVouchers)
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<UserVoucher>()
+            .HasOne(x => x.Itinerary)
+            .WithMany()
+            .HasForeignKey(x => x.ItineraryId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // ModerationRequest
+        modelBuilder.Entity<ModerationRequest>()
+            .HasOne(x => x.Partner)
+            .WithMany(x => x.ModerationRequests)
+            .HasForeignKey(x => x.PartnerId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

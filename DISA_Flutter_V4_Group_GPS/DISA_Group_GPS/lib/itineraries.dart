@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'disa_api.dart';
 import 'group_trip.dart';
+import 'partner_pages.dart';
 
 String itineraryStatus(Object? status) => switch (status) {
   'Draft' => 'Bản nháp',
@@ -138,8 +139,73 @@ class _ItineraryDetail extends StatefulWidget {
 
 class _ItineraryDetailState extends State<_ItineraryDetail> {
   late Future<JsonObject> _trip = widget.api.getItinerary(widget.id);
+  List<JsonObject> _vouchers = const [];
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVouchers();
+  }
+
+  Future<void> _loadVouchers() async {
+    try {
+      final list = await widget.api.getItineraryVouchers(widget.id);
+      if (mounted) setState(() => _vouchers = list);
+    } on Exception {
+      // Keep itinerary details usable even if vouchers fail to load.
+    }
+  }
+
+  Future<void> _attachVoucher() async {
+    final mine = await widget.api.getMyVouchers();
+    final usable = mine
+        .where((v) => v['status'] == 'Redeemed' && v['itineraryId'] != widget.id)
+        .toList();
+    if (!mounted) return;
+    if (usable.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bạn chưa có voucher khả dụng trong ví. Hãy vào mục Voucher để đổi trước.',
+          ),
+        ),
+      );
+      return;
+    }
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Chọn voucher gắn vào chuyến đi'),
+        children: [
+          for (final uv in usable)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, uv['id'] as String),
+              child: ListTile(
+                leading: const Icon(Icons.local_offer_outlined),
+                title: Text(uv['voucherTitle'] as String),
+                subtitle: Text(
+                  '${uv['partnerName']} • Mã: ${uv['redemptionCode']}',
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (selected == null) return;
+    await _perform(() async {
+      await widget.api.attachVoucherToItinerary(selected, widget.id);
+      await _loadVouchers();
+    });
+  }
+
+  Future<void> _detachVoucher(String userVoucherId) async {
+    await _perform(() async {
+      await widget.api.attachVoucherToItinerary(userVoucherId, null);
+      await _loadVouchers();
+    });
+  }
 
   Future<void> _perform(Future<void> Function() action) async {
     if (_busy) return;
@@ -233,6 +299,54 @@ class _ItineraryDetailState extends State<_ItineraryDetail> {
                     ? null
                     : Text(item['address'] as String),
               ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Voucher áp dụng cho chuyến đi',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _busy ? null : _attachVoucher,
+                  icon: const Icon(Icons.add_circle_outline, size: 18),
+                  label: const Text('Gắn voucher'),
+                ),
+              ],
+            ),
+            if (_vouchers.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Chưa có voucher nào được gắn vào chuyến đi này.',
+                  style: TextStyle(color: Colors.blueGrey),
+                ),
+              )
+            else
+              for (final uv in _vouchers)
+                Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const Icon(Icons.local_offer, color: Color(0xff087F70)),
+                    title: Text(
+                      uv['voucherTitle'] as String,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      '${uv['partnerName']} • Mã: ${uv['redemptionCode']}',
+                    ),
+                    trailing: uv['status'] == 'Redeemed'
+                        ? IconButton(
+                            tooltip: 'Gỡ khỏi chuyến đi',
+                            icon: const Icon(Icons.close),
+                            onPressed: _busy
+                                ? null
+                                : () => _detachVoucher(uv['id'] as String),
+                          )
+                        : statusChip(uv['status'] as String),
+                  ),
+                ),
             if (_busy) const LinearProgressIndicator(),
             if (_error != null)
               Text(

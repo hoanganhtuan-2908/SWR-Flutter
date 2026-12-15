@@ -27,13 +27,20 @@ public class User
 
     public bool IsActive { get; set; } = true;
 
+    public int RewardPoints { get; set; } = 500;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }
+
+    public PartnerProfile? PartnerProfile { get; set; }
 
     public ICollection<Itinerary> Itineraries { get; set; }
         = new List<Itinerary>();
 
     public ICollection<GroupMember> GroupMembers { get; set; }
         = new List<GroupMember>();
+
+    public ICollection<UserVoucher> UserVouchers { get; set; }
+        = new List<UserVoucher>();
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -214,17 +216,65 @@ void main() {
   );
 
   testWidgets(
-    'Partner place management still lists places and rotates its banner',
+    'Partner place management lists places from backend API',
     (tester) async {
-      await _showDashboard(tester, role: 'Partner');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 850);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final api = DisaApi(
+        client: MockClient((request) async {
+          if (request.url.path == '/api/auth/login') {
+            return http.Response(
+              '{"data":{"userId":"partner-id","fullName":"Partner","email":"partner@example.test","role":"Partner","accessToken":"test-token"}}',
+              200,
+              headers: {'Content-Type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/api/partner/places') {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode([
+                  {
+                    'id': 'p1',
+                    'name': 'Cafe Xanh Nguyễn Huệ',
+                    'region': 'TP. Hồ Chí Minh',
+                    'category': 'Ẩm thực',
+                    'moderationStatus': 'Approved',
+                  },
+                ]),
+              ),
+              200,
+              headers: {'Content-Type': 'application/json; charset=utf-8'},
+            );
+          }
+          if (request.url.path == '/api/partner/vouchers/usage') {
+            return http.Response(
+              '{"totalVouchers":1,"approvedVouchers":1,"totalRedeemed":0,"totalUsed":0,"recentUsages":[]}',
+              200,
+              headers: {'Content-Type': 'application/json; charset=utf-8'},
+            );
+          }
+          return http.Response('[]', 200);
+        }),
+      );
+      addTearDown(api.close);
+      final session = await api.login('partner@example.test', 'password');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Dashboard(
+            api: api,
+            session: session,
+            onLogout: () {},
+          ),
+        ),
+      );
+      await tester.pump();
       await tester.tap(find.text('Quản lý địa điểm'));
       await tester.pumpAndSettle();
 
       expect(find.byType(VietnamDiscoveryPage), findsNothing);
-      expect(find.text(store.places.first), findsOneWidget);
-      expect(_assetOnBanner('ha_long'), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 5500));
-      expect(_assetOnBanner('trang_an'), findsOneWidget);
+      expect(find.text('Cafe Xanh Nguyễn Huệ'), findsOneWidget);
     },
   );
 
