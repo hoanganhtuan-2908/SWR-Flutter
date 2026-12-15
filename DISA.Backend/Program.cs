@@ -283,7 +283,7 @@ static async Task SeedDevelopmentAccountsAsync(IServiceProvider services, ILogge
     {
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (!await db.Database.CanConnectAsync()) return;
+        await db.Database.MigrateAsync();
 
         var now = DateTime.UtcNow;
 
